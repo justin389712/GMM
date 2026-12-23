@@ -21,6 +21,7 @@
       --bg-card: #ffffff;
       --bg-subcard: #f1f5f9;
       --bg-thead: #f1f5f9;
+      --bg-thead-solid: #f1f5f9;
       --bg-hover: #e2e8f0;
       --border-main: #e2e8f0;
       --border-strong: #cbd5e1;
@@ -40,6 +41,7 @@
         --bg-card: #111827;
         --bg-subcard: rgba(15, 23, 42, 0.75);
         --bg-thead: rgba(15, 23, 42, 0.85);
+        --bg-thead-solid: #0f172a;
         --bg-hover: rgba(30, 41, 59, 0.65);
         --border-main: #1e293b;
         --border-strong: #334155;
@@ -131,10 +133,15 @@
     body { overscroll-behavior-y: contain; }
     @media (max-width: 767px) {
       main { padding-bottom: calc(7.6rem + env(safe-area-inset-bottom, 0px)) !important; }
-      #mobileTableWrap table { table-layout: fixed; width: max-content; }
-      #mobileTableWrap th:first-child { position: sticky; left: 0; z-index: 20; background: var(--bg-thead); }
-      #mobileTableWrap td:first-child { position: sticky; left: 0; z-index: 10; background: var(--bg-card); }
-      #mobileTableWrap tr.theme-thead td:first-child { background: var(--bg-thead); }
+      #mobileTableWrap { scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+      #mobileTableWrap table { table-layout: auto; width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }
+      #mobileTableWrap thead th { position: sticky; top: 0; z-index: 20; background-color: var(--bg-thead-solid); }
+      #mobileTableWrap thead th:first-child { position: sticky; left: 0; top: 0; z-index: 35 !important; background-color: var(--bg-thead-solid) !important; box-shadow: 2px 0 6px -2px rgba(0,0,0,0.16); }
+      #mobileTableWrap tbody td { position: relative; z-index: 1; }
+      #mobileTableWrap tbody td:first-child { position: sticky; left: 0; z-index: 15 !important; background-color: var(--bg-card) !important; box-shadow: 2px 0 6px -2px rgba(0,0,0,0.12); }
+      #mobileTableWrap tbody tr.theme-thead td { background-color: var(--bg-thead-solid); }
+      #mobileTableWrap tbody tr.theme-thead td:first-child { z-index: 16 !important; background-color: var(--bg-thead-solid) !important; }
+      #mobileTableWrap .m-perf-col { scroll-snap-align: start; }
     }
     .theme-refresh-btn { color: #0f172a; background-color: rgba(15, 23, 42, 0.06); border-color: rgba(15, 23, 42, 0.28); }
     .theme-refresh-btn:hover { background-color: rgba(15, 23, 42, 0.12); }
@@ -1545,39 +1552,34 @@ const cols = [
       }
 
       const hCur = state.horizon || "1D";
-      const mWrap = document.getElementById("mobileTableWrap");
-      const visCols = state.activeTab === "fixed_income" ? 2 : 3;
-      const leftW = 148;
-      const mColW = `calc((100vw - ${leftW + 34}px) / ${visCols})`;
-      if (mWrap) mWrap.style.setProperty("--m-col-w", mColW);
-      const colStyle = `width: var(--m-col-w); min-width: var(--m-col-w); max-width: var(--m-col-w);`;
+      const leftW = 136;
       const mHdr = document.getElementById("mobileTableHeaderRow");
       if (mHdr) {
-        mHdr.innerHTML = `<th class="px-2.5 py-2 text-left sticky-col border-r theme-border" style="width:${leftW}px;min-width:${leftW}px;max-width:${leftW}px;">Asset · ${hCur}</th>` +
+        mHdr.innerHTML = `<th class="px-2 py-2 text-left border-r theme-border" style="width:${leftW}px;min-width:${leftW}px;max-width:${leftW}px;">Asset · ${hCur}</th>` +
           INTERVALS.map(h => {
             const isAct = h === hCur;
-            return `<th data-mh="${h}" class="px-1.5 py-2 text-right whitespace-nowrap ${isAct ? "c-info bg-sky-500/15" : ""}" style="${colStyle}">${h}</th>`;
+            return `<th data-mh="${h}" class="m-perf-col px-2 py-2 text-right whitespace-nowrap ${isAct ? "c-info" : ""}">${h}</th>`;
           }).join("");
       }
       const renderMobileRowHtml = (item) => {
         const p = getPerfObj(item);
         return `
           <tr data-open-sym="${item.symbol}" class="theme-row active:bg-sky-500/10 cursor-pointer transition">
-            <td class="px-2.5 py-2 sticky-col border-r theme-border" style="width:${leftW}px;min-width:${leftW}px;max-width:${leftW}px;">
+            <td class="px-2 py-2 border-r border-b theme-border" style="width:${leftW}px;min-width:${leftW}px;max-width:${leftW}px;">
               <div class="flex items-baseline gap-1 min-w-0">
-                <span class="text-[12px] font-bold theme-text mono shrink-0">${item.symbol}</span>
-                <span class="text-[10px] theme-text-muted truncate">${item.name}</span>
+                <span class="text-[11.5px] font-bold theme-text mono shrink-0">${item.symbol}</span>
+                <span class="text-[9.5px] theme-text-muted truncate">${item.name}</span>
               </div>
-              <div class="flex items-center justify-between gap-1 mt-1">
-                <span class="text-[11px] font-semibold theme-text-sub mono truncate">${fmtPrice(item)}</span>
-                <div class="shrink-0 scale-90 origin-right">${renderIntradaySvg(item)}</div>
+              <div class="flex items-center justify-between gap-1 mt-0.5">
+                <span class="text-[10.5px] font-semibold theme-text-sub mono truncate">${fmtPrice(item)}</span>
+                <div class="shrink-0 scale-85 origin-right">${renderIntradaySvg(item)}</div>
               </div>
             </td>
             ${INTERVALS.map(h => {
               const v = p[h];
               const isAct = h === hCur;
-              const actCls = isAct ? "font-bold ring-1 ring-inset ring-sky-500/35" : "font-medium";
-              return `<td class="px-1.5 py-2 text-right mono text-[11.5px] whitespace-nowrap ${actCls} ${getTextColor(v, item.kind)}" style="${colStyle}${getHeatStyle(v, item.kind)}">${fmtPerf(v, item.kind)}</td>`;
+              const actCls = isAct ? "font-bold underline decoration-sky-500/70 underline-offset-2" : "font-medium";
+              return `<td class="m-perf-col px-2 py-2 text-right mono text-[11px] whitespace-nowrap border-b theme-border ${actCls} ${getTextColor(v, item.kind)}" style="${getHeatStyle(v, item.kind)}">${fmtPerf(v, item.kind)}</td>`;
             }).join("")}
           </tr>
         `;
@@ -3954,7 +3956,7 @@ else:
         const wrap = document.getElementById("mobileTableWrap");
         const th = document.querySelector(`#mobileTableHeaderRow th[data-mh="${state.horizon}"]`);
         if (!wrap || !th || wrap.offsetParent === null) return;
-        const leftColW = 148;
+        const leftColW = 136;
         const targetScroll = Math.max(0, th.offsetLeft - leftColW - 12);
         wrap.scrollTo({ left: targetScroll, behavior: "smooth" });
       };
