@@ -49,6 +49,43 @@ def minus_months(dt, m):
     d = min(dt.day, calendar.monthrange(y, mo)[1])
     return datetime.date(y, mo, d)
 
+def _downsample_pts(arr, max_pts):
+    if not arr or len(arr) <= max_pts:
+        return arr
+    n = len(arr)
+    out = [arr[0]]
+    for i in range(1, max_pts - 1):
+        idx = round(i * (n - 1) / (max_pts - 1))
+        out.append(arr[idx])
+    out.append(arr[-1])
+    return out
+
+def _fetch_intraday_5d(sym, timeout=8):
+    """Fetch 5d/15m intraday bars in one call -> (pts_1d, pts_wtd, pts_1w, prev_close)."""
+    u2 = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=5d&interval=15m"
+    with urllib.request.urlopen(urllib.request.Request(u2, headers=HEADERS), timeout=timeout) as r2:
+        d2 = json.loads(r2.read().decode())["chart"]["result"][0]
+    ts = d2.get("timestamp") or []
+    cl = (d2.get("indicators", {}).get("quote") or [{}])[0].get("close") or []
+    tz_off = d2.get("meta", {}).get("gmtoffset", 0) or 0
+    days = {}
+    for t, c in zip(ts, cl):
+        if t is None or c is None:
+            continue
+        d_str = datetime.datetime.utcfromtimestamp(t + tz_off).strftime("%Y-%m-%d")
+        days.setdefault(d_str, []).append(round(float(c), 4))
+    if not days:
+        return [], [], [], None
+    s_days = sorted(days.keys())
+    last_d = s_days[-1]
+    ld_dt = datetime.date.fromisoformat(last_d)
+    mon_d = (ld_dt - datetime.timedelta(days=ld_dt.weekday())).isoformat()
+    pts_1d = _downsample_pts(days[last_d], 48)
+    pts_wtd = _downsample_pts([v for d in s_days if d >= mon_d for v in days[d]], 60)
+    pts_1w = _downsample_pts([v for d in s_days for v in days[d]], 72)
+    pc = days[s_days[-2]][-1] if len(s_days) >= 2 and days[s_days[-2]] else d2.get("meta", {}).get("chartPreviousClose")
+    return pts_1d, pts_wtd, pts_1w, (round(float(pc), 4) if pc is not None else None)
+
 def fetch_one(meta):
     sym, name, group, subcat, kind = meta
     if sym in ("US3M", "US2Y", "US5Y", "US10Y", "US30Y", "DE10Y") or kind == "spread_bps":
@@ -136,14 +173,12 @@ def fetch_one(meta):
             elif kind == "level_pts": perf[k] = round(cur - rv, 2)
             else: perf[k] = round((cur / rv - 1.0) * 100.0, 2)
         tail = [x[1] for x in series[-252:]]
-        intraday, prev_close = [], data["meta"].get("chartPreviousClose")
+        intraday, intraday_wtd, intraday_1w = [], [], []
+        prev_close = series[-2][1] if len(series) >= 2 else data["meta"].get("chartPreviousClose")
         try:
-            u2 = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=1d&interval=5m"
-            with urllib.request.urlopen(urllib.request.Request(u2, headers=HEADERS), timeout=8) as r2:
-                d2 = json.loads(r2.read().decode())["chart"]["result"][0]
-            intraday = [round(float(v), 4) for v in (d2["indicators"]["quote"][0]["close"] or []) if v is not None]
-            if d2["meta"].get("chartPreviousClose") is not None:
-                prev_close = float(d2["meta"]["chartPreviousClose"])
+            intraday, intraday_wtd, intraday_1w, pc_5d = _fetch_intraday_5d(sym, timeout=8)
+            if pc_5d is not None:
+                prev_close = pc_5d
         except Exception:
             pass
         return {
@@ -152,7 +187,8 @@ def fetch_one(meta):
             "hi52": round(max(tail), 4 if max(tail) < 10 else 2),
             "lo52": round(min(tail), 4 if min(tail) < 10 else 2),
             "perf": perf, "spark": [round(x[2 if use_adj else 1], 4) for x in series[-260:]],
-            "intraday": intraday, "prevClose": round(float(prev_close), 4) if prev_close is not None else None
+            "intraday": intraday, "intradayWtd": intraday_wtd, "intraday1w": intraday_1w,
+            "prevClose": round(float(prev_close), 4) if prev_close is not None else None
         }
     except Exception:
         return None
@@ -233,16 +269,13 @@ def fetch_us_treasury_curve(prior_map):
             }
             perf = {k: (round((last_v - rv) * 100.0, 1) if rv is not None else None) for k, rv in refs.items()}
             tail = [v for _, v in series[-252:]]
-            intra_pts, pc_val = [], round(prev_v, 3)
+            intra_pts, intra_wtd, intra_1w, pc_val = [], [], [], round(prev_v, 3)
             y_proxy = {"US3M": "^IRX", "US5Y": "^FVX", "US10Y": "^TNX", "US30Y": "^TYX"}.get(sym)
             if y_proxy:
                 try:
-                    yu = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(y_proxy)}?range=1d&interval=5m"
-                    with urllib.request.urlopen(urllib.request.Request(yu, headers=HEADERS), timeout=7) as yr2:
-                        yd = json.loads(yr2.read().decode())["chart"]["result"][0]
-                    intra_pts = [round(float(v), 4) for v in (yd["indicators"]["quote"][0].get("close") or []) if v is not None]
-                    if yd.get("meta", {}).get("chartPreviousClose") is not None:
-                        pc_val = round(float(yd["meta"]["chartPreviousClose"]), 4)
+                    intra_pts, intra_wtd, intra_1w, pc_5d = _fetch_intraday_5d(y_proxy, timeout=7)
+                    if pc_5d is not None:
+                        pc_val = round(float(pc_5d), 4)
                 except Exception:
                     pass
             out_map[sym] = {
@@ -250,7 +283,8 @@ def fetch_us_treasury_curve(prior_map):
                 "subcat": "Rates (%)", "kind": "yield_bps", "lastDate": last_d,
                 "price": round(last_v, 3), "hi52": round(max(tail), 3), "lo52": round(min(tail), 3),
                 "perf": perf, "spark": [round(v, 3) for _, v in series[-260:]],
-                "intraday": intra_pts, "prevClose": pc_val
+                "intraday": intra_pts, "intradayWtd": intra_wtd, "intraday1w": intra_1w,
+                "prevClose": pc_val
             }
     except Exception:
         pass
