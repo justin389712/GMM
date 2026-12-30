@@ -2910,17 +2910,17 @@ const cols = [
         const bpSign = curM.cumBp > 0 ? "+" : "";
         const bpCls = curM.cumBp > 0 ? "c-loss" : curM.cumBp < 0 ? "c-gain" : "c-info";
         stripEl.innerHTML = `
-          <div class="theme-card border rounded-lg p-2">
-            <div class="text-[9.5px] uppercase tracking-wider theme-text-muted">Implied Rate</div>
-            <div class="text-sm font-bold mono theme-text mt-0.5">${curM.impliedRate.toFixed(2)}%</div>
+          <div class="theme-card border rounded-lg px-2 py-1.5 min-w-0">
+            <div class="text-[9px] uppercase tracking-wider theme-text-muted whitespace-nowrap truncate">Implied Rate</div>
+            <div class="text-[11.5px] font-bold mono theme-text mt-0.5 whitespace-nowrap">${curM.impliedRate.toFixed(2)}%</div>
           </div>
-          <div class="theme-card border rounded-lg p-2">
-            <div class="text-[9.5px] uppercase tracking-wider theme-text-muted">Priced Move</div>
-            <div class="text-sm font-bold mono ${bpCls} mt-0.5">${bpSign}${curM.cumBp.toFixed(1)}bp</div>
+          <div class="theme-card border rounded-lg px-2 py-1.5 min-w-0">
+            <div class="text-[9px] uppercase tracking-wider theme-text-muted whitespace-nowrap truncate">Priced Move</div>
+            <div class="text-[11.5px] font-bold mono ${bpCls} mt-0.5 whitespace-nowrap">${bpSign}${curM.cumBp.toFixed(1)}bp</div>
           </div>
-          <div class="theme-card border rounded-lg p-2">
-            <div class="text-[9.5px] uppercase tracking-wider theme-text-muted">Modal Case</div>
-            <div class="text-sm font-bold mono c-info mt-0.5">${curM.modalMove} (${curM.modalProb.toFixed(0)}%)</div>
+          <div class="theme-card border rounded-lg px-2 py-1.5 min-w-0">
+            <div class="text-[9px] uppercase tracking-wider theme-text-muted whitespace-nowrap truncate">Modal Case</div>
+            <div class="text-[11.5px] font-bold mono c-info mt-0.5 whitespace-nowrap">${curM.modalMove} (${curM.modalProb.toFixed(0)}%)</div>
           </div>
         `;
       }
