@@ -850,7 +850,89 @@ def fetch_rates_and_credits(meta_list):
 
     return [direct_map.get(m["id"], m) for m in meta_list]
 
-def build_commentary_data(payload, fred_out, prior=None):
+
+def fetch_specialist_desk_rss():
+    """Fetch dedicated institutional RSS headlines for HF (Hedge Funds), PRIVATE (PE & Private Credit), and FLOWS (ETF & Mutual Fund Flows)."""
+    import http.client
+    import time as _time
+    import xml.etree.ElementTree as ET
+    ua = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
+    blocked = re.compile(r"(financial times|\bft\.com\b|\bft\b|bloomberg|reuters|wallstreetcn|华尔街见闻)", re.I)
+    noise = re.compile(r"\b(football|basketball|nfl|nba|soccer|blue man group|christmas cheer|wedding|movie|celebrity|horoscope|playoff|video|altcoin|xrp|sol|zec|hype|doge|immigrants)\b", re.I)
+    preferred_outlets = {
+        "WSJ", "Wall Street Journal", "The Wall Street Journal", "Barron's", "Barrons", "MarketWatch",
+        "CNBC", "Yahoo Finance", "ETF.com", "Morningstar", "ETF Database", "VettaFi", "ICI",
+        "Hedge Fund Alpha", "Hedgeweek", "The Hedge Fund Journal", "Institutional Investor", "Pensions & Investments",
+        "PEI Private Equity", "Private Equity International", "Private Equity Wire", "Alternative Credit Investor",
+        "Private Debt Investor", "PitchBook", "PitchBook News & Analysis", "Seeking Alpha",
+    }
+    raw_queries = {
+        "HF": '("hedge fund" OR "hedge funds" OR "multi-strategy" OR "prime brokerage" OR "Citco" OR "PivotalPath" OR "Hedgeweek" OR "Bridgewater" OR "Point72" OR "Brevan Howard") (returns OR performance OR inflows OR outflows OR positioning OR short OR macro OR quant) -football -sports when:14d',
+        "PRIVATE": '("private equity" OR "private credit" OR "venture capital" OR "growth equity" OR "direct lending" OR "PE exit" OR "PE secondaries") (fundraising OR deal OR buyout OR exit OR IPO OR funding OR valuation OR ABF OR BDC OR Blackstone OR Apollo OR KKR OR Ares OR Sequoia OR Andreessen) -football -playoff when:10d',
+        "FLOWS": '("ETF flows" OR "ETF inflows" OR "ETF outflows" OR "mutual fund flows" OR "US fund flows" OR "money market funds") when:14d',
+    }
+    out = {"HF": [], "PRIVATE": [], "FLOWS": []}
+    for _idx, (cat, q) in enumerate(raw_queries.items()):
+        if _idx > 0:
+            _time.sleep(0.4)
+        try:
+            url = f"https://news.google.com/rss/search?q={urllib.parse.quote(q)}&hl=en-US&gl=US&ceid=US:en"
+            req = urllib.request.Request(url, headers={"User-Agent": ua, "Connection": "close"})
+            raw = b""
+            for _attempt in range(2):
+                try:
+                    with urllib.request.urlopen(req, timeout=12) as resp:
+                        raw = resp.read()
+                    break
+                except http.client.IncompleteRead as ir:
+                    raw = ir.partial or b""
+                    if raw and b"</item>" in raw:
+                        break
+            if not raw:
+                continue
+            try:
+                root = ET.fromstring(raw)
+            except ET.ParseError:
+                # Salvage complete <item> elements if truncated
+                last_item = raw.rfind(b"</item>")
+                if last_item != -1:
+                    root = ET.fromstring(raw[:last_item + 7] + b"</channel></rss>")
+                else:
+                    continue
+            seen = set()
+            items = []
+            for item in root.findall(".//item"):
+                title = (item.findtext("title") or "").strip()
+                src_el = item.find("source")
+                src = (src_el.text or "").strip() if src_el is not None else ""
+                if not title or blocked.search(src) or blocked.search(title) or noise.search(title):
+                    continue
+                clean_title = re.sub(r"\s+-\s+[^-]+$", "", title).strip()
+                key = clean_title.lower()[:45]
+                if key in seen:
+                    continue
+                seen.add(key)
+                link = (item.findtext("link") or "").strip()
+                if link and not link.startswith(("http://", "https://")):
+                    link = ""
+                rank = 0 if any(p.lower() in src.lower() for p in preferred_outlets) else 1
+                items.append((rank, clean_title, src, link))
+            items.sort(key=lambda x: x[0])
+            # For PRIVATE, diversify across PE, Private Credit, and VC/Growth Equity
+            if cat == "PRIVATE" and len(items) >= 2:
+                pe_it = next((x for x in items if re.search(r"private equity|\bPE\b|buyout|fundraising|exit", x[1], re.I)), None)
+                pc_it = next((x for x in items if re.search(r"private credit|direct lending|BDC|private debt|ABF", x[1], re.I) and x != pe_it), None)
+                vc_it = next((x for x in items if re.search(r"venture capital|\bVC\b|growth equity|startup|series [a-f]|IPO|Sequoia|Andreessen|a16z|AI funding", x[1], re.I) and x not in (pe_it, pc_it)), None)
+                picked_priv = [x for x in [pe_it, pc_it, vc_it] if x]
+                ordered = picked_priv + [x for x in items if x not in picked_priv]
+                items = ordered
+            out[cat] = [{"title": t, "source": s, "url": u} for _, t, s, u in items[:4]]
+        except Exception:
+            out[cat] = []
+    return out
+
+
+def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
     import html as _html, xml.etree.ElementTree as _ET
     from datetime import datetime as _dt, timedelta as _td, timezone as _tz
     from email.utils import parsedate_to_datetime as _pdt
@@ -1058,8 +1140,18 @@ def build_commentary_data(payload, fred_out, prior=None):
     today_hkt = hkt_now.date()
     live_data_events = []
     try:
-        with urllib.request.urlopen(urllib.request.Request("https://nfs.faireconomy.media/ff_calendar_thisweek.json", headers=req_hdrs), timeout=10) as r:
-            cal = json.loads(r.read().decode("utf-8"))
+        cal = []
+        for _cal_url in (
+            "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+            "https://nfs.faireconomy.media/ff_calendar_nextweek.json",
+        ):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(_cal_url, headers=req_hdrs), timeout=10) as r:
+                    _part = json.loads(r.read().decode("utf-8"))
+                    if isinstance(_part, list):
+                        cal.extend(_part)
+            except Exception:
+                pass
         for ev in cal:
             ccy = ev.get("country", "")
             imp_str = ev.get("impact", "")
@@ -1144,45 +1236,300 @@ def build_commentary_data(payload, fred_out, prior=None):
             merged_events.append(ev)
 
     merged_events.sort(key=lambda x: x.get("_sort", "9999-12-31 23:59"))
-    events_clean = [{k: v for k, v in x.items() if not k.startswith("_")} for x in merged_events[:12]]
+    events_clean = [{k: v for k, v in x.items() if not k.startswith("_")} for x in merged_events[:16]]
     if not events_clean and prior_events:
         events_clean = prior_events
 
-    # 3. Market Notes: Preserve curated 8-pillar Market Notes + Allocator Takeaway when present
-    prior_qc = (prior or {}).get("quickCommentary") or []
-    has_8pillar = (
-        len(prior_qc) == 1
-        and isinstance(prior_qc[0], dict)
-        and isinstance(prior_qc[0].get("bullets"), list)
-        and len(prior_qc[0]["bullets"]) >= 6
-        and bool(prior_qc[0].get("takeaway"))
-    )
-    if has_8pillar:
-        quick_commentary = prior_qc
-        quick_source = (prior or {}).get("quickSource") or f"Synced {hkt_stamp}"
+    # 3. Market Notes: Actively rewrite all 8 institutional pillars + Allocator Takeaway every 2H run
+    #    Uses live Yahoo (165 instruments), US Treasury/FRED/SOFR (16 series), CME FedWatch ZQ,
+    #    fresh Headline News RSS, and upcoming ECO Calendar. Optional Gemini polish if GEMINI_API_KEY is set.
+    ig = fred_by_id.get("BAMLC0A0CM", {})
+    hy = fred_by_id.get("BAMLH0A0HYM2", {})
+    em_oas = fred_by_id.get("BAMLEMCBPIOAS", {})
+    sofr = fred_by_id.get("SOFR", {})
+    bei10 = fred_by_id.get("T10YIE", {})
+
+    dji_p, dji_1d = fp("^DJI")
+    rut_p, rut_1d = fp("^RUT")
+    stoxx_p, stoxx_1d = fp("^STOXX")
+    sx5e_p, sx5e_1d = fp("^STOXX50E")
+    ftse_p, ftse_1d = fp("^FTSE")
+    n225_p, n225_1d = fp("^N225")
+    hsi_p, hsi_1d = fp("^HSI")
+    ks11_p, ks11_1d = fp("^KS11")
+    _, spx_ytd = fp("^GSPC", "YTD")
+    _, ndx_ytd = fp("^NDX", "YTD")
+    _, rut_ytd = fp("^RUT", "YTD")
+    _, rsp_1d = fp("RSP")
+    _, ewj_1d = fp("EWJ")
+    _, mchi_1d = fp("MCHI")
+    _, ashr_1d = fp("ASHR")
+    _, inda_1d = fp("INDA")
+
+    us3m_p, _ = fp("US3M")
+    us2_p, us2_1d = fp("US2Y")
+    us5_p, us5_1d = fp("US5Y")
+    us30_p, us30_1d = fp("US30Y")
+    de10_p, de10_1d = fp("DE10Y")
+    _, tlt_1d = fp("TLT")
+    _, lqd_1d = fp("LQD")
+    _, hyg_1d = fp("HYG")
+    _, emb_1d = fp("EMB")
+
+    eur_p, eur_1d = fp("EURUSD=X")
+    jpy_p, jpy_1d = fp("USDJPY=X")
+    cnh_p, cnh_1d = fp("USDCNH=X")
+    slv_p, slv_1d = fp("SI=F")
+    cop_p, cop_1d = fp("HG=F")
+    brt_p, brt_1d = fp("BZ=F")
+    ng_p, ng_1d = fp("NG=F")
+    _, wti_1w = fp("CL=F", "1W")
+    _, gold_1w = fp("GC=F", "1W")
+
+    btc_p, btc_1d = fp("BTC-USD")
+    _, btc_ytd = fp("BTC-USD", "YTD")
+    _, vxx_1d = fp("VXX")
+    _, hger_1d = fp("HGER")
+    _, hger_ytd = fp("HGER", "YTD")
+    _, mtum_1d = fp("MTUM")
+    _, usmv_1d = fp("USMV")
+    _, bizd_1d = fp("BIZD")
+    _, bizd_ytd = fp("BIZD", "YTD")
+    _, jaaa_1d = fp("JAAA")
+    _, jbbb_1d = fp("JBBB")
+    _, xlre_1d = fp("XLRE")
+    _, reet_1d = fp("REET")
+    _, reet_ytd = fp("REET", "YTD")
+
+    # Sector & ETF breadth calculations
+    us_sectors = [x for x in payload.get("items", []) if x.get("group") == "US Sectors" and (x.get("perf") or {}).get("1D") is not None]
+    us_sectors.sort(key=lambda x: x["perf"]["1D"], reverse=True)
+    lead_sec = f"{us_sectors[0]['symbol']} ({fpct(us_sectors[0]['perf']['1D'])})" if us_sectors else "—"
+    lag_sec = f"{us_sectors[-1]['symbol']} ({fpct(us_sectors[-1]['perf']['1D'])})" if len(us_sectors) > 1 else "—"
+
+    etf_items = [x for x in payload.get("items", []) if x.get("kind") == "etf" and (x.get("perf") or {}).get("1D") is not None]
+    adv_cnt = sum(1 for x in etf_items if x["perf"]["1D"] > 0)
+    dec_cnt = sum(1 for x in etf_items if x["perf"]["1D"] < 0)
+    adv_pct = round(adv_cnt / len(etf_items) * 100) if etf_items else 0
+    etf_sorted = sorted(etf_items, key=lambda x: x["perf"]["1D"], reverse=True)
+    top_etf = f"{etf_sorted[0]['symbol']} ({fpct(etf_sorted[0]['perf']['1D'])})" if etf_sorted else "—"
+    bot_etf = f"{etf_sorted[-1]['symbol']} ({fpct(etf_sorted[-1]['perf']['1D'])})" if len(etf_sorted) > 1 else "—"
+
+    # Curve slopes
+    s210_txt = f"{round((us10_p - us2_p) * 100):+d}bp" if (us10_p is not None and us2_p is not None) else "—"
+    s3m10_txt = f"{round((us10_p - us3m_p) * 100):+d}bp" if (us10_p is not None and us3m_p is not None) else "—"
+
+    # Style spread
+    if vug_1d is not None and vtv_1d is not None:
+        gv_sp = vug_1d - vtv_1d
+        style_txt = (
+            f"Growth leads Value ({fpct(gv_sp)} spread; VUG {fpct(vug_1d)} vs. VTV {fpct(vtv_1d)})"
+            if gv_sp >= 0.15 else
+            (f"Value outperforms Growth ({fpct(-gv_sp)} spread; VTV {fpct(vtv_1d)} vs. VUG {fpct(vug_1d)})"
+             if gv_sp <= -0.15 else
+             f"Growth and Value are broadly balanced (VUG {fpct(vug_1d)} vs. VTV {fpct(vtv_1d)})")
+        )
     else:
-        ig = fred_by_id.get("BAMLC0A0CM", {})
-        hy = fred_by_id.get("BAMLH0A0HYM2", {})
-        em = fred_by_id.get("BAMLEMCBPIOAS", {})
-        us2_p, us2_1d = fp("US2Y")
-        us30_p, us30_1d = fp("US30Y")
-        de10_p, de10_1d = fp("DE10Y")
-        eur_p, eur_1d = fp("EURUSD=X")
-        jpy_p, jpy_1d = fp("USDJPY=X")
-        quick_commentary = [{
-            "title": "",
-            "body": "",
-            "bullets": [
-                {"asset": "MACRO", "tone": "rose", "text": f"Cross-asset tone is {regime.lower()}: S&P 500 {fpct(spx_1d)} ({fnum(spx_p)}), Nasdaq 100 {fpct(ndx_1d)}, VIX {fnum(vix_p)}."},
-                {"asset": "RATES", "tone": "sky", "text": f"US 2Y {fnum(us2_p,2,'','%')} ({fbp(us2_1d)}), 10Y {fnum(us10_p,2,'','%')} ({fbp(us10_1d)}), 30Y {fnum(us30_p,2,'','%')} ({fbp(us30_1d)}); DE 10Y {fnum(de10_p,2,'','%')} ({fbp(de10_1d)}); FRED OAS: IG {ig.get('val','—')}, HY {hy.get('val','—')}, EM Corp {em.get('val','—')}."},
-                {"asset": "US EQ", "tone": "emerald", "text": f"S&P 500 {fpct(spx_1d)}, Nasdaq 100 {fpct(ndx_1d)}, Growth (VUG {fpct(vug_1d)}) vs. Value (VTV {fpct(vtv_1d)})."},
-                {"asset": "EX-US", "tone": "sky", "text": f"Asia & Europe: Nikkei 225 {fpct(n225_1d)}, Hang Seng {fpct(hsi_1d)}."},
-                {"asset": "FX/CMD", "tone": "amber", "text": f"DXY {fnum(dxy_p)} ({fpct(dxy_1d)}), EUR/USD {fnum(eur_p,4)} ({fpct(eur_1d)}), USD/JPY {fnum(jpy_p,2)} ({fpct(jpy_1d)}); Gold {fnum(gold_p,1,'$')} ({fpct(gold_1d)}), WTI {fnum(wti_p,2,'$')} ({fpct(wti_1d)})."},
-                {"asset": "FLOWS", "tone": "amber", "text": f"Live market snapshot refreshed {hkt_stamp}."},
-            ],
-            "takeaway": f"Monitor long-end Treasury yields ({fnum(us10_p,2,'','%')}) and credit spreads (IG {ig.get('val','—')} / HY {hy.get('val','—')}) ahead of upcoming macro catalysts."
-        }]
-        quick_source = f"Live Yahoo + FRED + RSS Synthesis · {hkt_stamp}"
+        style_txt = "US style dispersion remains contained"
+
+    # CME FedWatch summary
+    fw_txt = ""
+    if fw_data and isinstance(fw_data.get("meetings"), list) and fw_data["meetings"]:
+        m0 = fw_data["meetings"][0]
+        pk = fw_data.get("peakRate")
+        pk_s = f"{float(str(pk).replace('%','')):.2f}%" if pk is not None else "—"
+        fw_txt = f" CME FedWatch prices {m0.get('modalProb', 0):.0f}% odds of {m0.get('modalMove', '')} at the {m0.get('label', '')} FOMC meeting (implied peak {pk_s} in {fw_data.get('peakLabel', '')})."
+
+    # Pull top live headlines by bucket for concrete narrative hooks
+    def _md_src(src_name, url):
+        label = (src_name or "Source").strip()
+        u = (url or "").strip()
+        if u and u.startswith(("http://", "https://")):
+            return f"[{label} ↗]({u})"
+        return label
+
+    def _top_hl(tags):
+        for d in picked_clean:
+            if d.get("tag") in tags and d.get("title"):
+                return f"\"{d['title']}\" ({_md_src(d.get('source', ''), d.get('url', ''))})"
+        return ""
+
+    hl_macro = _top_hl(("MACRO", "POLICY"))
+    hl_mkt = _top_hl(("MARKETS", "CORP"))
+    hl_alts = _top_hl(("ALTS",))
+
+    # Next high-impact ECO event
+    next_ev = next((e for e in events_clean if e.get("imp", 0) >= 3), events_clean[0] if events_clean else None)
+    next_ev_txt = f" Near-term focus centers on {next_ev['ctry']} {next_ev['title']} ({next_ev['dateBadge']} {next_ev['time']} HKT)." if next_ev else ""
+
+    # 8 Institutional Pillars (rewritten live every 4x/day run)
+    _spec_rss = fetch_specialist_desk_rss()
+    def _fmt_spec(cat, limit=2):
+        arr = _spec_rss.get(cat, [])[:limit]
+        return "; ".join([f'"{x["title"]}" ({_md_src(x["source"], x.get("url", ""))})' for x in arr])
+
+    _hf_news = _fmt_spec("HF", 3)
+    _priv_news = _fmt_spec("PRIVATE", 3)
+    _flow_news = _fmt_spec("FLOWS", 2)
+
+    _hf_text = (
+        f"Hedge fund industry pulse: {_hf_news}."
+        if _hf_news else
+        "Hedge fund industry performance, flows, and multi-strategy / macro positioning remain in focus amid elevated cross-asset dispersion."
+    )
+
+    _private_text = (
+        f"[PE / VC / PC] {_priv_news}. "
+        if _priv_news else
+        "[PE / VC / PC] Private equity, VC/growth equity, and direct lending activity remain selective. "
+    ) + f"Listed private credit & CLO proxies: BIZD {fpct(bizd_1d)} ({fpct(bizd_ytd)} YTD), JBBB {fpct(jbbb_1d)}, JAAA {fpct(jaaa_1d)}."
+
+    _flows_text = (
+        f"ETF & mutual fund flows: {_flow_news}. "
+        if _flow_news else
+        "ETF & mutual fund flows remain selective across equity and fixed-income sleeves. "
+    ) + f"Curated ETF tape breadth: {adv_pct}% advancing ({adv_cnt} up / {dec_cnt} down; leader {top_etf}, laggard {bot_etf}; HYG {fpct(hyg_1d)} vs. LQD {fpct(lqd_1d)})."
+
+    bullets_8 = [
+        {
+            "asset": "MACRO",
+            "tone": "rose",
+            "text": f"Cross-asset tone is {regime.lower()} with S&P 500 at {fnum(spx_p, 1)} ({fpct(spx_1d)}), US 10Y at {fnum(us10_p, 2, '', '%')} ({fbp(us10_1d)}), and VIX at {fnum(vix_p, 2)}.{fw_txt}{(' Key headline: ' + hl_macro + '.') if hl_macro else ''}{next_ev_txt}"
+        },
+        {
+            "asset": "RATES",
+            "tone": "sky",
+            "text": f"US Treasury curve stands at 2Y {fnum(us2_p, 2, '', '%')} ({fbp(us2_1d)}), 5Y {fnum(us5_p, 2, '', '%')} ({fbp(us5_1d)}), 10Y {fnum(us10_p, 2, '', '%')} ({fbp(us10_1d)}), and 30Y {fnum(us30_p, 2, '', '%')} ({fbp(us30_1d)}) with 2s10s at {s210_txt} and 3m10s at {s3m10_txt}; DE 10Y Bund {fnum(de10_p, 2, '', '%')} ({fbp(de10_1d)}), SOFR {sofr.get('val', '—')}, 10Y BEI {bei10.get('val', '—')}. Credit OAS ({ig.get('asOf', '')}): IG {ig.get('val', '—')}, HY {hy.get('val', '—')}, EM Corp {em_oas.get('val', '—')} (TLT {fpct(tlt_1d)}, LQD {fpct(lqd_1d)}, HYG {fpct(hyg_1d)}, EMB {fpct(emb_1d)})."
+        },
+        {
+            "asset": "US EQ",
+            "tone": "emerald",
+            "text": f"S&P 500 {fpct(spx_1d)} ({fpct(spx_ytd)} YTD), Nasdaq 100 {fpct(ndx_1d)} ({fpct(ndx_ytd)} YTD), Dow {fpct(dji_1d)}, Russell 2000 {fpct(rut_1d)} ({fpct(rut_ytd)} YTD), and Equal-Weight RSP {fpct(rsp_1d)}. {style_txt}; {lead_sec} leads sectors while {lag_sec} lags.{(' Market catalyst: ' + hl_mkt + '.') if hl_mkt else ''}"
+        },
+        {
+            "asset": "EX-US",
+            "tone": "sky",
+            "text": f"Europe: STOXX 600 {fpct(stoxx_1d)}, Euro Stoxx 50 {fpct(sx5e_1d)}, FTSE 100 {fpct(ftse_1d)}. Asia-Pacific: Nikkei 225 {fpct(n225_1d)} (EWJ {fpct(ewj_1d)}), Hang Seng {fpct(hsi_1d)}, KOSPI {fpct(ks11_1d)}, MSCI China (MCHI {fpct(mchi_1d)}), CSI 300 (ASHR {fpct(ashr_1d)}), and India (INDA {fpct(inda_1d)})."
+        },
+        {
+            "asset": "FX/CMD",
+            "tone": "amber",
+            "text": f"DXY sits at {fnum(dxy_p, 2)} ({fpct(dxy_1d)}) with EUR/USD {fnum(eur_p, 4)} ({fpct(eur_1d)}), USD/JPY {fnum(jpy_p, 2)} ({fpct(jpy_1d)}), and USD/CNH {fnum(cnh_p, 4)} ({fpct(cnh_1d)}). Commodities: Gold {fnum(gold_p, 1, '$')} ({fpct(gold_1d)}, {fpct(gold_1w)} 1W), Silver {fnum(slv_p, 2, '$')} ({fpct(slv_1d)}), Copper {fnum(cop_p, 2, '$')} ({fpct(cop_1d)}); WTI {fnum(wti_p, 2, '$')} ({fpct(wti_1d)}, {fpct(wti_1w)} 1W), Brent {fnum(brt_p, 2, '$')} ({fpct(brt_1d)}), NatGas {fnum(ng_p, 2, '$')} ({fpct(ng_1d)})."
+        },
+        {
+            "asset": "HF",
+            "tone": "purple",
+            "text": _hf_text
+        },
+        {
+            "asset": "PRIVATE",
+            "tone": "emerald",
+            "text": _private_text
+        },
+        {
+            "asset": "FLOWS",
+            "tone": "amber",
+            "text": _flows_text
+        },
+    ]
+
+    # Dynamic Allocator Takeaway
+    y10_stance = (
+        f"With US 10Y yields elevated at {fnum(us10_p, 2, '', '%')}, favor front-to-belly carry and floating-rate CLO/IG quality over long-end duration"
+        if (us10_p is not None and us10_p >= 4.75) else
+        f"With US 10Y yields at {fnum(us10_p, 2, '', '%')}, balance core duration with quality carry"
+    )
+    _ev_tail = f" ahead of {next_ev['ctry']} {next_ev['title']} ({next_ev['dateBadge']})." if next_ev else "."
+    takeaway_txt = (
+        f"{y10_stance} while credit spreads sit at IG {ig.get('val', '—')} / HY {hy.get('val', '—')}. "
+        f"Maintain diversified regional exposure across US ({lead_sec} leading) and ex-US equities alongside uncorrelated hedge fund and private credit sleeves"
+        + _ev_tail
+    )
+
+    quick_source = f"Auto-Synthesized (4x/Day Refresh) · Yahoo + US Treasury + NY Fed + FRED + Paid RSS · {hkt_stamp}"
+
+    # Optional AI narrative polish: DeepSeek API primary (HK-accessible), Gemini fallback, rule-based fallback
+    ds_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+    gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if ds_key or gem_key:
+        prompt_payload = {
+            "asOf": hkt_stamp,
+            "regime": regime,
+            "pillars_draft": bullets_8,
+            "takeaway_draft": takeaway_txt,
+            "headlines": [f"[{d['tag']}] {d['title']} ({_md_src(d.get('source', ''), d.get('url', ''))})" for d in picked_clean[:8]],
+            "specialist_headlines": {
+                "HF": [f"{x['title']} ({_md_src(x['source'], x.get('url', ''))})" for x in _spec_rss.get("HF", [])],
+                "PRIVATE": [f"{x['title']} ({_md_src(x['source'], x.get('url', ''))})" for x in _spec_rss.get("PRIVATE", [])],
+                "FLOWS": [f"{x['title']} ({_md_src(x['source'], x.get('url', ''))})" for x in _spec_rss.get("FLOWS", [])],
+            },
+        }
+        ai_prompt = (
+            "You are an institutional multi-asset CIO desk strategist. Rewrite the 8 Market Notes pillars "
+            "(MACRO, RATES, US EQ, EX-US, FX/CMD, HF, PRIVATE, FLOWS) and Allocator Takeaway below into crisp, "
+            "high-signal English institutional prose (1-2 tight sentences each). Strict scope rules: "
+            "HF = Hedge Fund industry performance, flows, strategy dispersion & positioning ONLY (use specialist_headlines.HF; do NOT cite factor ETFs such as MTUM, USMV, HGER, or VIX); "
+            "PRIVATE = Private Equity (deals, exits, fundraising, secondaries), Venture Capital & Growth Equity (funding rounds, valuations, IPOs), & Private Credit (direct lending, ABF, BDCs; use specialist_headlines.PRIVATE, do NOT discuss REITs/XLRE); "
+            "FLOWS = ETF & Mutual Fund industry inflows/outflows and positioning (use specialist_headlines.FLOWS, do NOT treat Bitcoin price as fund flows). "
+            "Preserve EVERY exact number, ticker, date, and markdown source link like [Source ↗](https://...) verbatim from the draft/headlines; never invent figures or URLs, and never cite FT. "
+            "Return strict JSON only: {\"bullets\":[{\"asset\":...,\"tone\":...,\"text\":...}],\"takeaway\":...}.\n\n"
+            + json.dumps(prompt_payload, ensure_ascii=False)
+        )
+        ai_applied = False
+        if ds_key:
+            try:
+                ds_url = "https://api.deepseek.com/chat/completions"
+                ds_body = json.dumps({
+                    "model": "deepseek-chat",
+                    "messages": [
+                        {"role": "system", "content": "You are an institutional multi-asset CIO desk strategist. Output strict JSON only."},
+                        {"role": "user", "content": ai_prompt},
+                    ],
+                    "temperature": 0.25,
+                    "response_format": {"type": "json_object"},
+                }).encode("utf-8")
+                ds_req = urllib.request.Request(
+                    ds_url,
+                    data=ds_body,
+                    headers={"Content-Type": "application/json", "Authorization": f"Bearer {ds_key}"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(ds_req, timeout=30) as dr:
+                    ds_resp = json.loads(dr.read().decode("utf-8"))
+                raw_txt = ds_resp["choices"][0]["message"]["content"]
+                parsed_ds = json.loads(raw_txt)
+                if isinstance(parsed_ds.get("bullets"), list) and len(parsed_ds["bullets"]) == 8 and parsed_ds.get("takeaway"):
+                    bullets_8 = parsed_ds["bullets"]
+                    takeaway_txt = parsed_ds["takeaway"]
+                    quick_source = f"Auto-Refreshed (4x/Day DeepSeek Desk Note) · Yahoo + FRED + Paid RSS · {hkt_stamp}"
+                    ai_applied = True
+            except Exception as _ds_err:
+                print(f"[WARN] DeepSeek polish skipped: {_ds_err}")
+        if (not ai_applied) and gem_key:
+            try:
+                g_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={urllib.parse.quote(gem_key)}"
+                g_body = json.dumps({
+                    "contents": [{"parts": [{"text": ai_prompt}]}],
+                    "generationConfig": {"responseMimeType": "application/json", "temperature": 0.25},
+                }).encode("utf-8")
+                g_req = urllib.request.Request(g_url, data=g_body, headers={"Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(g_req, timeout=20) as gr:
+                    g_resp = json.loads(gr.read().decode("utf-8"))
+                raw_txt = g_resp["candidates"][0]["content"]["parts"][0]["text"]
+                parsed_g = json.loads(raw_txt)
+                if isinstance(parsed_g.get("bullets"), list) and len(parsed_g["bullets"]) == 8 and parsed_g.get("takeaway"):
+                    bullets_8 = parsed_g["bullets"]
+                    takeaway_txt = parsed_g["takeaway"]
+                    quick_source = f"Auto-Refreshed (4x/Day Gemini Desk Note) · Yahoo + FRED + Paid RSS · {hkt_stamp}"
+            except Exception as _gem_err:
+                print(f"[WARN] Gemini polish skipped: {_gem_err}")
+
+    quick_commentary = [{
+        "title": "",
+        "body": "",
+        "bullets": bullets_8,
+        "takeaway": takeaway_txt,
+    }]
 
     return {
         "updatedAt": hkt_stamp,
@@ -1367,7 +1714,16 @@ def run_refresh():
                 prior_comm = json.loads(mc.group(1))
             except Exception:
                 pass
-    c_out = build_commentary_data(pl, f_out, prior_comm)
+    prior_fw = None
+    if ht:
+        mfw = re.search(r"/\* __FEDWATCH_DATA_START__ \*/\s*const FEDWATCH_DATA = (\{.*?\});\s*/\* __FEDWATCH_DATA_END__ \*/", ht, flags=re.S)
+        if mfw:
+            try:
+                prior_fw = json.loads(mfw.group(1))
+            except Exception:
+                pass
+    fw_out = fetch_fedwatch_zq(prior_fw)
+    c_out = build_commentary_data(pl, f_out, prior_comm, fw_out)
 
     print("  [4/4] Writing updated HTML...", flush=True)
     if ht:
@@ -1386,14 +1742,6 @@ def run_refresh():
             lambda _: f"/* __COMMENTARY_DATA_START__ */\n    const COMMENTARY_DATA = {json.dumps(c_out, ensure_ascii=False)};\n    /* __COMMENTARY_DATA_END__ */",
             nh, count=1, flags=re.S
         )
-        prior_fw = None
-        mfw = re.search(r"/\* __FEDWATCH_DATA_START__ \*/\s*const FEDWATCH_DATA = (\{.*?\});\s*/\* __FEDWATCH_DATA_END__ \*/", ht, flags=re.S)
-        if mfw:
-            try:
-                prior_fw = json.loads(mfw.group(1))
-            except Exception:
-                pass
-        fw_out = fetch_fedwatch_zq(prior_fw)
         if fw_out:
             nh = re.sub(
                 r"/\* __FEDWATCH_DATA_START__ \*/.*?/\* __FEDWATCH_DATA_END__ \*/",
