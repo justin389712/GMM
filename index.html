@@ -318,18 +318,13 @@
                   <div class="inline-flex items-center gap-1"><button type="button" onclick="copyChartPng('ustCurveChart', 'US_Treasury_Yield_Curve')" title="Copy chart as PNG" class="px-1.5 py-0.5 rounded text-[10px] font-medium mono theme-btn border hover:border-sky-500/50 transition">Copy</button><button type="button" onclick="exportChartCsv('ustCurve', 'US_Treasury_Yield_Curve')" title="Copy CSV to clipboard" class="px-1.5 py-0.5 rounded text-[10px] font-medium mono theme-btn border hover:border-sky-500/50 transition">CSV</button></div>
                 </div>
               </div>
-              <div class="relative flex-1 min-h-[150px]">
+              <div id="ustCurvePills" class="flex flex-wrap items-center gap-1 mb-1.5"></div>
+              <div class="relative flex-1 min-h-[175px]">
                 <canvas id="ustCurveChart"></canvas>
               </div>
-              <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] theme-text-muted mt-1.5 mono">
-                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <span class="inline-flex items-center gap-1"><span class="inline-block w-3.5 h-[2.5px] rounded-sm" style="background:#0ea5e9"></span>Current</span>
-                  <span class="inline-flex items-center gap-1"><span class="inline-block w-3.5 h-0 border-t-2 border-dashed" style="border-color:#14b8a6"></span>1W Ago</span>
-                  <span class="inline-flex items-center gap-1"><span class="inline-block w-3.5 h-0 border-t-2 border-dashed" style="border-color:#f59e0b"></span>1M Ago</span>
-                  <span class="inline-flex items-center gap-1"><span class="inline-block w-3.5 h-0 border-t-2 border-dashed" style="border-color:#6366f1"></span>YTD Start</span>
-                  <span class="inline-flex items-center gap-1"><span class="inline-block w-3.5 h-0 border-t-2 border-dotted" style="border-color:#f43f5e"></span>1Y Ago</span>
-                </div>
-                <span class="text-[9.5px] theme-text-muted">Par Yield · %</span>
+              <div class="flex items-center justify-between gap-2 text-[9.5px] theme-text-muted mt-1 mono">
+                <span>Click tags to show / hide curves</span>
+                <span>Par Yield · %</span>
               </div>
             </div>
             <div id="fredKpiGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2"></div>
@@ -393,7 +388,8 @@
               <h3 class="text-[11.5px] font-semibold uppercase tracking-wider theme-text-sub truncate">2027 Implied Path</h3>
               <div class="inline-flex items-center gap-1 shrink-0"><button type="button" onclick="copyChartPng('fedWatchPathChart', '2027_Implied_Fed_Funds_Path')" title="Copy chart as PNG" class="px-1.5 py-0.5 rounded text-[10px] font-medium mono theme-btn border hover:border-sky-500/50 transition">Copy</button><button type="button" onclick="exportChartCsv('fedWatchPath', '2027_Implied_Fed_Funds_Path')" title="Copy CSV to clipboard" class="px-1.5 py-0.5 rounded text-[10px] font-medium mono theme-btn border hover:border-sky-500/50 transition">CSV</button></div>
             </div>
-            <div class="relative flex-1 min-h-[245px]">
+            <div id="fwPathPills" class="flex flex-wrap items-center gap-1 mb-1.5 shrink-0"></div>
+            <div class="relative flex-1 min-h-[225px]">
               <canvas id="fedWatchPathChart"></canvas>
             </div>
             <div id="fwFooterNote" class="mt-1.5 pt-1.5 border-t theme-border text-[9.5px] theme-text-muted mono truncate"></div>
@@ -636,7 +632,7 @@
     const COMMENTARY_DATA = {"updatedAt": "2026-12-30 12:25 HKT", "regimeBadge": "MIXED / ROTATION", "quickCommentary": [{"title": "Market Pulse", "body": "US risk assets extended their year-end pullback on Tuesday as a soft $44B 7Y Treasury auction pushed 10Y yields up to 5.07% (+3bp) and lifted the dollar (DXY 106.77, +0.35%). Both the S&P 500 (-0.34% to 7,393.40) and Dow (-0.05% to 50,455.94) logged their first technical death crosses since April 2025, while European and Asian equities stabilized as Cuba refrained from retaliating to US strikes.", "bullets": [{"asset": "MACRO", "tone": "sky", "text": "US Nov goods trade deficit widened 8.7% to a record $162.7B as AI data-center capital goods imports jumped 5.2% to $181.5B, risking a near-flat headline Q4 GDP print despite resilient domestic capex (MarketWatch). Meanwhile, tariff-driven US CPI reached 3.7% y/y in Nov (Washington Post), keeping markets priced (~83%) for another Fed hike in Jan ahead of Dec 31 FOMC Minutes."}, {"asset": "RATES", "tone": "amber", "text": "Treasury's $44B 7Y note auction cleared at 4.985% (vs. 4.708% in Nov) with a 5-year low bid-to-cover and widest tail in 3 years, lifting US10Y to 5.07% (+3bp, +89bp YTD), US30Y to 5.46% (+2bp), and DE10Y to 3.32% (+5bp). Duration lagged (TLT -0.28%, IEF -0.23%) while credit held steadier (LQD -0.14%, EMB -0.21%, HYG -0.01%; FRED OAS as of 2026-12-28: IG 96bp, HY 352bp, EM Corp 193bp)."}, {"asset": "US EQ", "tone": "rose", "text": "Nasdaq 100 (-0.60%) and semiconductors (SMH -1.74%, XLK -0.62%, XLC -0.84%) paced declines as Micron slid 4.54% after the Pentagon removed Chinese rival CXMT from its military list (Yahoo Finance) and House Democrats summoned Musk, Altman, Zuckerberg, Pichai & Amodei for a Feb 9 AI hearing (Barron's). Defensive and value pockets outperformed, led by Energy (XLE +1.30%, +44.9% YTD), Materials (+0.22%), and Healthcare (+0.20%)."}, {"asset": "EX-US", "tone": "emerald", "text": "Europe (STOXX 600 +0.07%, +11.7% YTD) and Asia (Nikkei +1.35%, +20.7% YTD; Hang Seng +0.50%, -12.2% YTD) found footing as Cuba refrained from military retaliation. In China credit, Vanke unveiled a CNY 13.03B restructuring plan across 13 onshore bonds, sending its H-shares to an intraday record low ahead of China's Dec official PMI (Dec 31 09:30 HKT)."}, {"asset": "FX/CMD", "tone": "purple", "text": "Higher US yields boosted DXY (+0.35% to 106.77), pressuring EUR/USD (-0.64% to 1.0630), GBP/USD (-0.43% to 1.2731), and lifting USD/JPY (+0.51% to 162.73). Gold dropped 1.36% to $3,554/oz (-18.1% YTD) under 5%+ nominal yields; Brent fell 3.53% to $86.97 and US NatGas plunged 6.09% to $2.805 (-18.6% WTD) on mild weather and Cuba shipping-lane disruption fears."}, {"asset": "HF", "tone": "sky", "text": "Strategy dispersion remains wide during the late-year tech drawdown: crowded equity L/S books face pressure while CTA/managed futures, macro, and diversified multi-strategy platforms hold up better, with UBS-AM trimming FIRV on tight spreads (Dec 2026). Industry capital hit a record $5.64T as of Q3 2026 (+$124.1B 9M net inflows, HFR), heavily concentrated in $5B+ mega-platforms."}, {"asset": "PRIVATE", "tone": "emerald", "text": "[PE] Non-bank capital providers are encroaching on traditional private equity's turf amid a record $3.2T 2026 Wall Street capital-raising wave (WSJ, Dec 29). [PC / RE] Semi-liquid credit redemptions stay elevated—BCRED saw ~9% (~$3.7B) Q4 tender requests and kept its 5% cap for a third straight quarter (Dec 2026)—while listed real estate (XLRE -0.69%) remained rate-sensitive."}, {"asset": "FLOWS", "tone": "amber", "text": "Near-term risk appetite softened in thin holiday liquidity (VIX +0.12 to 15.55; BTC -1.86% to $48,055, -45.1% YTD), with weak 7Y indirect demand signaling buyer fatigue. Structurally, US ETF inflows reached $1.9T through Nov 30 (34% active share, J.P. Morgan AM; $2.16T through Dec 18, ETF.com; $3.0T global Jan–Nov, ETFGI), confirming durable demand for liquid active wrappers."}], "takeaway": "With 10Y yields back above 5% and US large-cap indices flashing technical fatigue, favor carry and short-to-intermediate duration over long-end Treasuries until FOMC Minutes clarify the Jan hike path. Pair quality value/energy and ex-US diversification (Japan/Europe) with uncorrelated macro/CTA or multi-strategy HF sleeves, while staying selective on semi-liquid private credit liquidity terms."}], "quickSource": "Sources: WSJ, MarketWatch, Barron's, Washington Post, Yahoo Finance, CNBC/AP, HFR & Official Releases (2026-12-29 US Close / 2026-12-30 09:35 HKT)", "dynamics": [{"tag": "MARKETS", "tone": "sky", "title": "Inside the ‘Truth Machine’— What Kalshi Doesn’t Tell You", "source": "WSJ", "date": "Dec 30", "url": "https://www.wsj.com/finance/inside-the-truth-machine-what-kalshi-doesnt-tell-you-65d5ec67?mod=rss_markets_main"}, {"tag": "MARKETS", "tone": "sky", "title": "Cheap Swiss Watches Are Having a Moment. Don’t Bet It Will Last.", "source": "WSJ", "date": "Dec 29", "url": "https://www.wsj.com/business/retail/cheap-swiss-watches-are-having-a-moment-dont-bet-it-will-last-6ef7330f?mod=rss_markets_main"}, {"tag": "ALTS", "tone": "purple", "title": "The Wall Street Capital Bonanza Is About to Get More Intense", "source": "WSJ", "date": "Dec 29", "url": "https://www.wsj.com/finance/investing/the-wall-street-capital-bonanza-is-about-to-get-more-intense-b6ff3cb6?mod=rss_markets_main"}, {"tag": "MARKETS", "tone": "sky", "title": "The Misguided Government Rule Creating AI Blind Spots", "source": "WSJ", "date": "Dec 29", "url": "https://www.wsj.com/finance/the-misguided-government-rule-creating-ai-blind-spots-20e94bd2?mod=rss_markets_main"}, {"tag": "MARKETS", "tone": "sky", "title": "Stock Market News, Dec. 29, 2026: Treasury Yields Rise, Stocks Slip", "source": "WSJ", "date": "Dec 29", "url": "https://www.wsj.com/livecoverage/stock-market-today-dow-sp-500-nasdaq-12-29-2026?mod=rss_markets_main"}, {"tag": "ALTS", "tone": "purple", "title": "A New Breed of Firms Is Encroaching on Private Equity’s Turf", "source": "WSJ", "date": "Dec 29", "url": "https://www.wsj.com/finance/investing/a-new-breed-of-firms-is-encroaching-on-private-equitys-turf-03bdcbac?mod=rss_markets_main"}, {"tag": "POLICY", "tone": "amber", "title": "Trump to Appoint Puerto Rico Board Members as Utility Bankruptcy Lingers", "source": "WSJ", "date": "Dec 28", "url": "https://www.wsj.com/pro/bankruptcy/trump-to-appoint-puerto-rico-board-members-as-utility-bankruptcy-lingers-9afb3321?mod=rss_markets_main"}, {"tag": "CORP", "tone": "emerald", "title": "Oracle Says It’s Fully Funded. It Needs OpenAI to Do the Same.", "source": "WSJ", "date": "Dec 22", "url": "https://www.wsj.com/tech/ai/oracle-says-its-fully-funded-it-needs-openai-to-do-the-same-67456bf4?mod=rss_markets_main"}], "dynamicsSource": "Paid Whitelist (WSJ · MarketWatch · Barron's · Washington Post) + Yahoo Finance / CNBC / AP · No FT/Bloomberg/Reuters", "events": [{"dateGroup": "THU DEC 31", "time": "03:00", "ctry": "US", "imp": 3, "tag": "CB/MTG", "tone": "loss", "title": "FOMC Dec 8–9 Minutes", "note": "Jan 27 hike odds priced at 90%", "surv": "—", "prior": "4.00–4.25%", "dateBadge": "DEC 31"}, {"dateGroup": "THU DEC 31", "time": "03:00", "ctry": "US", "imp": 3, "tag": "CB/MTG", "tone": "loss", "title": "FOMC Meeting Minutes", "note": "High impact macro release", "surv": "—", "prior": "—", "dateBadge": "DEC 31"}, {"dateGroup": "THU DEC 31", "time": "09:30", "ctry": "CN", "imp": 3, "tag": "DATA", "tone": "amber", "title": "China NBS Mfg PMI (Dec)", "note": "Official factory gauge", "surv": "—", "prior": "49.4", "dateBadge": "DEC 31"}, {"dateGroup": "THU DEC 31", "time": "09:30", "ctry": "CN", "imp": 2, "tag": "DATA", "tone": "amber", "title": "China NBS Non-Mfg PMI (Dec)", "note": "Services & construction", "surv": "—", "prior": "49.7", "dateBadge": "DEC 31"}, {"dateGroup": "MON JAN 04 (WEEK)", "time": "TBA", "ctry": "US", "imp": 2, "tag": "SPEAKER", "tone": "purple", "title": "Fed 2027 Voters Resume", "note": "Goolsbee, Barkin, Daly take seats", "surv": "—", "prior": "—", "dateBadge": "JAN 04"}, {"dateGroup": "TUE JAN 05", "time": "18:00", "ctry": "EZ", "imp": 3, "tag": "DATA", "tone": "sky", "title": "Eurozone Flash CPI (Dec)", "note": "Key ECB rate-path test", "surv": "—", "prior": "—", "dateBadge": "JAN 05"}, {"dateGroup": "TUE JAN 05", "time": "23:00", "ctry": "US", "imp": 2, "tag": "DATA", "tone": "sky", "title": "US JOLTS Job Openings (Nov)", "note": "Labor demand gauge", "surv": "—", "prior": "—", "dateBadge": "JAN 05"}, {"dateGroup": "FRI JAN 08", "time": "21:30", "ctry": "US", "imp": 3, "tag": "DATA", "tone": "loss", "title": "US Nonfarm Payrolls (Dec)", "note": "Unemployment prior 4.0%", "surv": "—", "prior": "-6K", "dateBadge": "JAN 08"}, {"dateGroup": "MON JAN 11 – WED JAN 13", "time": "02:00", "ctry": "US", "imp": 3, "tag": "AUCTION", "tone": "amber", "title": "US Treasury 3Y / 10Y / 30Y", "note": "Jan 11 (3Y) · Jan 12 (10Y R) · Jan 13 (30Y R)", "surv": "—", "prior": "4.977% (10Y)", "dateBadge": "JAN 11–13"}, {"dateGroup": "THU JAN 14 – FRI JAN 15", "time": "BMO", "ctry": "US", "imp": 3, "tag": "EARNINGS", "tone": "emerald", "title": "JPMorgan (JPM) & BofA (BAC)", "note": "Jan 14 (JPM) · Jan 15 (BAC) · Q4 kickoff", "surv": "+29.4% SPX", "prior": "—", "dateBadge": "JAN 14–15"}], "eventsSource": "Bloomberg ECO Format (HKT) · Live FairEconomy Macro Data + Curated CB/Auction/Earnings"};
     /* __COMMENTARY_DATA_END__ */
     /* __FEDWATCH_DATA_START__ */
-    const FEDWATCH_DATA = {"asOf": "2026-12-30 12:25 HKT", "currentRange": "4.00%–4.25%", "currentMid": 4.125, "lastDecision": "Dec 9, 2026 (+25bp, 12–0 vote)", "nextMeeting": "Jan 27, 2027", "peakRate": 4.76, "peakLabel": "Sep 15 ★", "cmeUrl": "https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html", "source": "Live CBOT 30-Day Fed Funds Futures (ZQ) · CME FedWatch Methodology", "meetings": [{"id": "2027-01-27", "label": "Jan 27", "fullDate": "Jan 27, 2027", "sep": false, "contract": "ZQG27.CBT", "impliedRate": 4.35, "cumBp": 22.5, "modalRange": "4.25%–4.50%", "modalProb": 90.0, "modalMove": "+25bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 10.0}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 90.0}]}, {"id": "2027-03-17", "label": "Mar 17 ★", "fullDate": "Mar 17, 2027 (SEP)", "sep": true, "contract": "ZQH27.CBT", "impliedRate": 4.44, "cumBp": 31.5, "modalRange": "4.50%–4.75%", "modalProb": 71.7, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 2.0}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 26.3}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 71.7}]}, {"id": "2027-04-28", "label": "Apr 28", "fullDate": "Apr 28, 2027", "sep": false, "contract": "ZQK27.CBT", "impliedRate": 4.63, "cumBp": 50.5, "modalRange": "4.50%–4.75%", "modalProb": 56.9, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 1.4}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 18.5}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 56.9}, {"range": "4.75%–5.00%", "move": "+75bp", "cumBp": 75, "prob": 23.2}]}, {"id": "2027-06-09", "label": "Jun 9 ★", "fullDate": "Jun 9, 2027 (SEP)", "sep": true, "contract": "ZQM27.CBT", "impliedRate": 4.7, "cumBp": 57.5, "modalRange": "4.50%–4.75%", "modalProb": 42.6, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 0.9}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 12.1}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 42.6}, {"range": "4.75%–5.00%", "move": "+75bp", "cumBp": 75, "prob": 35.8}, {"range": "5.00%–5.25%", "move": "+100bp", "cumBp": 100, "prob": 8.6}]}, {"id": "2027-07-28", "label": "Jul 28", "fullDate": "Jul 28, 2027", "sep": false, "contract": "ZQQ27.CBT", "impliedRate": 4.755, "cumBp": 63.0, "modalRange": "4.50%–4.75%", "modalProb": 38.2, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 0.7}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 10.4}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 38.2}, {"range": "4.75%–5.00%", "move": "+75bp", "cumBp": 75, "prob": 36.8}, {"range": "5.00%–5.25%", "move": "+100bp", "cumBp": 100, "prob": 12.6}, {"range": "5.25%–5.50%", "move": "+125bp", "cumBp": 125, "prob": 1.3}]}, {"id": "2027-09-15", "label": "Sep 15 ★", "fullDate": "Sep 15, 2027 (SEP)", "sep": true, "contract": "ZQU27.CBT", "impliedRate": 4.765, "cumBp": 64.0, "modalRange": "4.50%–4.75%", "modalProb": 38.2, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 0.7}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 10.4}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 38.2}, {"range": "4.75%–5.00%", "move": "+75bp", "cumBp": 75, "prob": 36.8}, {"range": "5.00%–5.25%", "move": "+100bp", "cumBp": 100, "prob": 12.6}, {"range": "5.25%–5.50%", "move": "+125bp", "cumBp": 125, "prob": 1.3}]}, {"id": "2027-11-17", "label": "Nov 17 ★", "fullDate": "Nov 17, 2027 (SEP)", "sep": true, "contract": "ZQZ27.CBT", "impliedRate": 4.705, "cumBp": 58.0, "modalRange": "4.50%–4.75%", "modalProb": 37.9, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 3.1}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 17.1}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 37.9}, {"range": "4.75%–5.00%", "move": "+75bp", "cumBp": 75, "prob": 31.0}, {"range": "5.00%–5.25%", "move": "+100bp", "cumBp": 100, "prob": 9.9}, {"range": "5.25%–5.50%", "move": "+125bp", "cumBp": 125, "prob": 1.0}]}], "historicalPaths": {"1M": {"label": "1M Ago (Nov 30)", "rates": [4.305, 4.482, 4.545, 4.624, 4.63, 4.64, 4.565]}, "3M": {"label": "3M Ago (Sep 30)", "rates": [4.315, 4.514, 4.615, 4.729, 4.775, 4.815, 4.8]}, "6M": {"label": "6M Ago (Jun 30)", "rates": [4.005, 4.049, 4.04, 4.011, 3.98, 3.95, 3.89]}, "YTD": {"label": "Start of Year (Jan 5)", "rates": [3.04, 3.029, 3.05, 3.079, 3.07, 3.07, 3.11]}}, "dotPlot": {"releaseDate": "Dec 9, 2026", "source": "Federal Reserve Summary of Economic Projections (Dec 9, 2026)", "url": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261209.htm", "horizons": ["2026", "2027", "2028", "2029", "Longer Run"], "mediansDec": [4.125, 4.625, 4.125, 3.625, 3.4375], "mediansDecDisplay": ["4.1%", "4.6%", "4.1%", "3.6%", "3.4%"], "mediansSep": [4.125, 4.125, 3.875, 3.625, 3.25], "mediansSepDisplay": ["4.1%", "4.1%", "3.9%", "3.6%", "3.2%"], "dots": {"2026": [[4.125, 18]], "2027": [[4.875, 8], [4.625, 9], [3.625, 1]], "2028": [[4.875, 1], [4.625, 3], [4.375, 2], [4.125, 5], [3.875, 5], [3.625, 1]], "2029": [[4.125, 2], [3.875, 6], [3.625, 4], [3.375, 3], [3.125, 2]], "Longer Run": [[4.0, 1], [3.875, 2], [3.625, 3], [3.5, 3], [3.375, 3], [3.25, 2], [3.125, 1], [3.0, 3]]}, "note": "18 FOMC participants submitted dots (Chair Warsh refrained). 2027 split: 9 at 4.625% (+50bp), 8 at 4.875% (+75bp), 1 at 3.625%."}};
+    const FEDWATCH_DATA = {"asOf": "2026-12-30 12:25 HKT", "currentRange": "4.00%–4.25%", "currentMid": 4.125, "lastDecision": "Dec 9, 2026 (+25bp, 12–0 vote)", "nextMeeting": "Jan 27, 2027", "peakRate": 4.76, "peakLabel": "Sep 15 ★", "cmeUrl": "https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html", "source": "Live CBOT 30-Day Fed Funds Futures (ZQ) · CME FedWatch Methodology", "meetings": [{"id": "2027-01-27", "label": "Jan 27", "fullDate": "Jan 27, 2027", "sep": false, "contract": "ZQG27.CBT", "impliedRate": 4.35, "cumBp": 22.5, "modalRange": "4.25%–4.50%", "modalProb": 90.0, "modalMove": "+25bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 10.0}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 90.0}]}, {"id": "2027-03-17", "label": "Mar 17 ★", "fullDate": "Mar 17, 2027 (SEP)", "sep": true, "contract": "ZQH27.CBT", "impliedRate": 4.44, "cumBp": 31.5, "modalRange": "4.50%–4.75%", "modalProb": 71.7, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 2.0}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 26.3}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 71.7}]}, {"id": "2027-04-28", "label": "Apr 28", "fullDate": "Apr 28, 2027", "sep": false, "contract": "ZQK27.CBT", "impliedRate": 4.63, "cumBp": 50.5, "modalRange": "4.50%–4.75%", "modalProb": 56.9, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 1.4}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 18.5}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 56.9}, {"range": "4.75%–5.00%", "move": "+75bp", "cumBp": 75, "prob": 23.2}]}, {"id": "2027-06-09", "label": "Jun 9 ★", "fullDate": "Jun 9, 2027 (SEP)", "sep": true, "contract": "ZQM27.CBT", "impliedRate": 4.7, "cumBp": 57.5, "modalRange": "4.50%–4.75%", "modalProb": 42.6, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 0.9}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 12.1}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 42.6}, {"range": "4.75%–5.00%", "move": "+75bp", "cumBp": 75, "prob": 35.8}, {"range": "5.00%–5.25%", "move": "+100bp", "cumBp": 100, "prob": 8.6}]}, {"id": "2027-07-28", "label": "Jul 28", "fullDate": "Jul 28, 2027", "sep": false, "contract": "ZQQ27.CBT", "impliedRate": 4.755, "cumBp": 63.0, "modalRange": "4.50%–4.75%", "modalProb": 38.2, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 0.7}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 10.4}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 38.2}, {"range": "4.75%–5.00%", "move": "+75bp", "cumBp": 75, "prob": 36.8}, {"range": "5.00%–5.25%", "move": "+100bp", "cumBp": 100, "prob": 12.6}, {"range": "5.25%–5.50%", "move": "+125bp", "cumBp": 125, "prob": 1.3}]}, {"id": "2027-09-15", "label": "Sep 15 ★", "fullDate": "Sep 15, 2027 (SEP)", "sep": true, "contract": "ZQU27.CBT", "impliedRate": 4.765, "cumBp": 64.0, "modalRange": "4.50%–4.75%", "modalProb": 38.2, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 0.7}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 10.4}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 38.2}, {"range": "4.75%–5.00%", "move": "+75bp", "cumBp": 75, "prob": 36.8}, {"range": "5.00%–5.25%", "move": "+100bp", "cumBp": 100, "prob": 12.6}, {"range": "5.25%–5.50%", "move": "+125bp", "cumBp": 125, "prob": 1.3}]}, {"id": "2027-11-17", "label": "Nov 17 ★", "fullDate": "Nov 17, 2027 (SEP)", "sep": true, "contract": "ZQZ27.CBT", "impliedRate": 4.705, "cumBp": 58.0, "modalRange": "4.50%–4.75%", "modalProb": 37.9, "modalMove": "+50bp", "buckets": [{"range": "4.00%–4.25%", "move": "Hold", "cumBp": 0, "prob": 3.1}, {"range": "4.25%–4.50%", "move": "+25bp", "cumBp": 25, "prob": 17.1}, {"range": "4.50%–4.75%", "move": "+50bp", "cumBp": 50, "prob": 37.9}, {"range": "4.75%–5.00%", "move": "+75bp", "cumBp": 75, "prob": 31.0}, {"range": "5.00%–5.25%", "move": "+100bp", "cumBp": 100, "prob": 9.9}, {"range": "5.25%–5.50%", "move": "+125bp", "cumBp": 125, "prob": 1.0}]}], "historicalPaths": {"1W": {"label": "1W Ago (Dec 23)", "rates": [4.355, 4.44, 4.63, 4.7, 4.76, 4.765, 4.71]}, "1M": {"label": "1M Ago (Nov 30)", "rates": [4.305, 4.385, 4.545, 4.6, 4.63, 4.635, 4.565]}, "3M": {"label": "3M Ago (Sep 30)", "rates": [4.315, 4.405, 4.615, 4.695, 4.775, 4.795, 4.8]}, "6M": {"label": "6M Ago (Jun 30)", "rates": [4.005, 4.025, 4.04, 4.02, 3.98, 3.965, 3.89]}, "YTD": {"label": "Start of Year (Jan 5)", "rates": [3.04, 3.035, 3.05, 3.07, 3.07, 3.07, 3.11]}, "1Y": {"label": "1Y Ago (Dec 30, 2025)", "rates": [3.035, 3.03, 3.04, 3.06, 3.06, 3.06, 3.1]}}, "dotPlot": {"releaseDate": "Dec 9, 2026", "source": "Federal Reserve Summary of Economic Projections (Dec 9, 2026)", "url": "https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261209.htm", "horizons": ["2026", "2027", "2028", "2029", "Longer Run"], "mediansDec": [4.125, 4.625, 4.125, 3.625, 3.4375], "mediansDecDisplay": ["4.1%", "4.6%", "4.1%", "3.6%", "3.4%"], "mediansSep": [4.125, 4.125, 3.875, 3.625, 3.25], "mediansSepDisplay": ["4.1%", "4.1%", "3.9%", "3.6%", "3.2%"], "dots": {"2026": [[4.125, 18]], "2027": [[4.875, 8], [4.625, 9], [3.625, 1]], "2028": [[4.875, 1], [4.625, 3], [4.375, 2], [4.125, 5], [3.875, 5], [3.625, 1]], "2029": [[4.125, 2], [3.875, 6], [3.625, 4], [3.375, 3], [3.125, 2]], "Longer Run": [[4.0, 1], [3.875, 2], [3.625, 3], [3.5, 3], [3.375, 3], [3.25, 2], [3.125, 1], [3.0, 3]]}, "note": "18 FOMC participants submitted dots (Chair Warsh refrained). 2027 split: 9 at 4.625% (+50bp), 8 at 4.875% (+75bp), 1 at 3.625%."}};
     /* __FEDWATCH_DATA_END__ */
 
     // Pillar mapping for the 3-pillar institutional architecture
@@ -2943,15 +2939,17 @@ const cols = [
         }
       };
       chartExportStore.fedWatchPath = {
-        headers: ["Meeting", "Contract", "Latest(%)", "1M Ago(%)", "3M Ago(%)", "6M Ago(%)", "Start of Year(%)"],
+        headers: ["Meeting", "Contract", "Latest(%)", "1W Ago(%)", "1M Ago(%)", "3M Ago(%)", "6M Ago(%)", "Start of Year(%)", "1Y Ago(%)"],
         rows: fw.meetings.map((m, idx) => [
           m.label.replace(" ★", ""),
           m.contract,
           m.impliedRate,
+          (_fwHp["1W"] && Array.isArray(_fwHp["1W"].rates)) ? _fwHp["1W"].rates[idx] : "",
           (_fwHp["1M"] && Array.isArray(_fwHp["1M"].rates)) ? _fwHp["1M"].rates[idx] : "",
           (_fwHp["3M"] && Array.isArray(_fwHp["3M"].rates)) ? _fwHp["3M"].rates[idx] : "",
           (_fwHp["6M"] && Array.isArray(_fwHp["6M"].rates)) ? _fwHp["6M"].rates[idx] : "",
-          (_fwHp["YTD"] && Array.isArray(_fwHp["YTD"].rates)) ? _fwHp["YTD"].rates[idx] : ""
+          (_fwHp["YTD"] && Array.isArray(_fwHp["YTD"].rates)) ? _fwHp["YTD"].rates[idx] : "",
+          (_fwHp["1Y"] && Array.isArray(_fwHp["1Y"].rates)) ? _fwHp["1Y"].rates[idx] : ""
         ])
       };
       // Fast path when switching meeting pills: move ONLY the active marker on middle chart, zero redraw on Dot Plot
@@ -2981,66 +2979,76 @@ const cols = [
           {
             label: "Latest",
             data: pathVals,
-            borderColor: "#38bdf8",
-            backgroundColor: "rgba(56,189,248,0.10)",
+            borderColor: "#0ea5e9",
+            backgroundColor: "rgba(14,165,233,0.10)",
             fill: false,
             tension: 0.25,
             borderWidth: 2.5,
+            borderDash: [],
             pointRadius: pointRadii,
             pointBackgroundColor: pointColors,
             pointBorderColor: isDark ? "#0f172a" : "#ffffff",
             pointBorderWidth: 1.5,
           }
         ];
-        if (hp["1M"] && Array.isArray(hp["1M"].rates)) {
-          datasets.push({
-            label: "1M Ago",
-            data: hp["1M"].rates,
-            borderColor: "#f59e0b",
-            borderDash: [5, 3],
-            borderWidth: 1.6,
-            tension: 0.25,
-            pointRadius: 2,
-            fill: false,
-          });
-        }
-        if (hp["3M"] && Array.isArray(hp["3M"].rates)) {
-          datasets.push({
-            label: "3M Ago",
-            data: hp["3M"].rates,
-            borderColor: "#f43f5e",
-            borderDash: [5, 3],
-            borderWidth: 1.6,
-            tension: 0.25,
-            pointRadius: 2,
-            fill: false,
-          });
-        }
-        if (hp["6M"] && Array.isArray(hp["6M"].rates)) {
-          datasets.push({
-            label: "6M Ago",
-            data: hp["6M"].rates,
-            borderColor: "#a855f7",
-            borderDash: [2, 3],
-            borderWidth: 1.6,
-            tension: 0.25,
-            pointRadius: 2,
-            fill: false,
-          });
-        }
-        if (hp["YTD"] && Array.isArray(hp["YTD"].rates)) {
-          datasets.push({
-            label: "Start of Year",
-            data: hp["YTD"].rates,
-            borderColor: "#10b981",
-            borderDash: [2, 3],
-            borderWidth: 1.6,
-            tension: 0.25,
-            pointRadius: 2,
-            fill: false,
-          });
-        }
+        const _histSpecs = [
+          ["1W",  "1W Ago",        "#14b8a6", [4, 3], 1.7],
+          ["1M",  "1M Ago",        "#f59e0b", [5, 3], 1.7],
+          ["3M",  "3M Ago",        "#f43f5e", [4, 3], 1.6],
+          ["6M",  "6M Ago",        "#a855f7", [2, 2], 1.6],
+          ["YTD", "Start of Year", "#10b981", [2, 3], 1.6],
+          ["1Y",  "1Y Ago",        "#6366f1", [6, 3], 1.6],
+        ];
+        _histSpecs.forEach(([k, lbl, clr, dash, bw]) => {
+          if (hp[k] && Array.isArray(hp[k].rates)) {
+            datasets.push({
+              label: lbl,
+              data: hp[k].rates,
+              borderColor: clr,
+              backgroundColor: clr,
+              borderDash: dash,
+              borderWidth: bw,
+              tension: 0.25,
+              pointRadius: 2.2,
+              pointBackgroundColor: clr,
+              fill: false,
+            });
+          }
+        });
 
+        if (!state.fwPathVisible) state.fwPathVisible = new Set([0, 1, 2]);
+        datasets.forEach((ds, idx) => { ds.hidden = !state.fwPathVisible.has(idx); });
+        const renderFwPathPills = () => {
+          const el = document.getElementById("fwPathPills");
+          if (!el) return;
+          el.innerHTML = datasets.map((ds, idx) => {
+            const on = state.fwPathVisible.has(idx);
+            const dashStyle = ds.borderDash && ds.borderDash.length ? "border-dashed" : "border-solid";
+            return `<button type="button" data-fwp-idx="${idx}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-medium border transition ${
+              on ? "theme-card theme-text font-semibold" : "theme-btn theme-text-muted opacity-65 hover:opacity-100"
+            }" style="${on ? `border-color:${ds.borderColor}; background-color:${ds.borderColor}18;` : ""}">
+              <span class="inline-block w-2.5 h-0 border-t-2 ${dashStyle}" style="border-color:${ds.borderColor}; opacity:${on ? 1 : 0.45};"></span>
+              <span>${ds.label}</span>
+            </button>`;
+          }).join("");
+          el.querySelectorAll("[data-fwp-idx]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const i = Number(btn.getAttribute("data-fwp-idx"));
+              if (state.fwPathVisible.has(i)) {
+                if (state.fwPathVisible.size <= 1) return;
+                state.fwPathVisible.delete(i);
+              } else {
+                state.fwPathVisible.add(i);
+              }
+              if (fedWatchChartInst) {
+                fedWatchChartInst.setDatasetVisibility(i, state.fwPathVisible.has(i));
+                fedWatchChartInst.update();
+              }
+              renderFwPathPills();
+            });
+          });
+        };
+        renderFwPathPills();
         if (fedWatchChartInst) {
           fedWatchChartInst.destroy();
           fedWatchChartInst = null;
@@ -3054,18 +3062,7 @@ const cols = [
             layout: { padding: { left: 10, right: 6, top: 2, bottom: 0 } },
             interaction: { mode: "index", intersect: false },
             plugins: {
-              legend: {
-                display: true,
-                position: "top",
-                align: "start",
-                labels: {
-                  color: tickClr,
-                  boxWidth: 14,
-                  boxHeight: 2,
-                  padding: 10,
-                  font: { family: "Inter, monospace", size: 9.5 }
-                }
-              },
+              legend: { display: false },
               tooltip: {
                 callbacks: {
                   label: (ctx) => `${ctx.dataset.label}: ${Number(ctx.parsed.y).toFixed(2)}%`
@@ -3078,6 +3075,8 @@ const cols = [
                 ticks: { color: tickClr, font: { family: "Inter, monospace", size: 10 } }
               },
               y: {
+                beginAtZero: false,
+                grace: "10%",
                 grid: { color: gridClr },
                 ticks: {
                   color: tickClr,
@@ -3647,7 +3646,7 @@ const cols = [
         <span class="text-[9.5px] theme-text-muted">Linear · bps (100bp = 1%)</span>
       `;
 
-      // Render US Treasury Yield Curve (Current vs. 1M Ago vs. 1Y Ago)
+      // Render US Treasury Yield Curve (7 horizons with interactive clickable legend, matching 2027 Implied Path)
       const curveEl = document.getElementById("ustCurveChart");
       if (curveEl) {
         if (state.charts.ustCurve) state.charts.ustCurve.destroy();
@@ -3659,17 +3658,21 @@ const cols = [
           { sym: "US30Y", lbl: "30Y" }
         ];
         const bySym = Object.fromEntries((state.data.items || []).map(it => [it.symbol, it]));
-        const curArr = [], w1Arr = [], m1Arr = [], ytdArr = [], y1Arr = [];
+        const curArr = [], w1Arr = [], m1Arr = [], m3Arr = [], m6Arr = [], ytdArr = [], y1Arr = [];
         tenorSpecs.forEach(t => {
           const it = bySym[t.sym];
           const cVal = it && typeof it.price === "number" ? it.price : null;
           const d1w  = it && it.perf && typeof it.perf["1W"]  === "number" ? it.perf["1W"]  / 100 : null;
           const d1m  = it && it.perf && typeof it.perf["1M"]  === "number" ? it.perf["1M"]  / 100 : null;
+          const d3m  = it && it.perf && typeof it.perf["3M"]  === "number" ? it.perf["3M"]  / 100 : null;
+          const d6m  = it && it.perf && typeof it.perf["6M"]  === "number" ? it.perf["6M"]  / 100 : null;
           const dytd = it && it.perf && typeof it.perf["YTD"] === "number" ? it.perf["YTD"] / 100 : null;
           const d1y  = it && it.perf && typeof it.perf["1Y"]  === "number" ? it.perf["1Y"]  / 100 : null;
           curArr.push(cVal);
           w1Arr.push(cVal !== null && d1w !== null ? +(cVal - d1w).toFixed(3) : null);
           m1Arr.push(cVal !== null && d1m !== null ? +(cVal - d1m).toFixed(3) : null);
+          m3Arr.push(cVal !== null && d3m !== null ? +(cVal - d3m).toFixed(3) : null);
+          m6Arr.push(cVal !== null && d6m !== null ? +(cVal - d6m).toFixed(3) : null);
           ytdArr.push(cVal !== null && dytd !== null ? +(cVal - dytd).toFixed(3) : null);
           y1Arr.push(cVal !== null && d1y !== null ? +(cVal - d1y).toFixed(3) : null);
         });
@@ -3686,19 +3689,15 @@ const cols = [
           spEl.innerHTML = `<span>2s10s: ${fmtBp(v10y, v2y)}</span><span>·</span><span>3m10s: ${fmtBp(v10y, v3m)}</span>`;
         }
 
-        const allVals = [...curArr, ...w1Arr, ...m1Arr, ...ytdArr, ...y1Arr].filter(v => v !== null);
-        const yMin = allVals.length ? Math.floor((Math.min(...allVals) - 0.15) * 4) / 4 : 3.0;
-        const yMax = allVals.length ? Math.ceil((Math.max(...allVals) + 0.18) * 4) / 4 : 5.5;
-
         const curveValueLabels = {
           id: "curveValueLabels",
           afterDatasetsDraw(chart) {
             const { ctx: c } = chart;
             const meta = chart.getDatasetMeta(0);
-            if (!meta || !meta.data) return;
+            if (!meta || meta.hidden || !meta.data) return;
             c.save();
             c.fillStyle = tickColor;
-            c.font = "600 9px 'Inter', monospace";
+            c.font = "600 9px 'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
             c.textAlign = "center";
             c.textBaseline = "bottom";
             meta.data.forEach((pt, idx) => {
@@ -3710,72 +3709,71 @@ const cols = [
         };
 
         chartExportStore.ustCurve = {
-          headers: ["Tenor", "Current(%)", "1W_Ago(%)", "1M_Ago(%)", "YTD_Start(%)", "1Y_Ago(%)"],
-          rows: tenorSpecs.map((t, i) => [t.lbl, curArr[i], w1Arr[i], m1Arr[i], ytdArr[i], y1Arr[i]])
+          headers: ["Tenor", "Latest(%)", "1W_Ago(%)", "1M_Ago(%)", "3M_Ago(%)", "6M_Ago(%)", "Start_of_Year(%)", "1Y_Ago(%)"],
+          rows: tenorSpecs.map((t, i) => [t.lbl, curArr[i], w1Arr[i], m1Arr[i], m3Arr[i], m6Arr[i], ytdArr[i], y1Arr[i]])
         };
+        if (!state.ustVisible) state.ustVisible = new Set([0, 1, 2]);
+        const ustDatasets = [
+          { label: "Latest", data: curArr, color: "#0ea5e9", borderWidth: 2.5, borderDash: [], pointRadius: 3.5 },
+          { label: "1W Ago", data: w1Arr, color: "#14b8a6", borderWidth: 1.7, borderDash: [4, 3], pointRadius: 2.2 },
+          { label: "1M Ago", data: m1Arr, color: "#f59e0b", borderWidth: 1.7, borderDash: [5, 3], pointRadius: 2.2 },
+          { label: "3M Ago", data: m3Arr, color: "#f43f5e", borderWidth: 1.6, borderDash: [4, 3], pointRadius: 2.2 },
+          { label: "6M Ago", data: m6Arr, color: "#a855f7", borderWidth: 1.6, borderDash: [2, 2], pointRadius: 2.2 },
+          { label: "Start of Year", data: ytdArr, color: "#10b981", borderWidth: 1.6, borderDash: [2, 3], pointRadius: 2.2 },
+          { label: "1Y Ago", data: y1Arr, color: "#6366f1", borderWidth: 1.6, borderDash: [6, 3], pointRadius: 2.2 }
+        ].map((d, idx) => ({
+          label: d.label,
+          data: d.data,
+          borderColor: d.color,
+          backgroundColor: d.color,
+          borderWidth: d.borderWidth,
+          borderDash: d.borderDash,
+          pointRadius: d.pointRadius,
+          pointBackgroundColor: d.color,
+          pointBorderColor: idx === 0 ? ringColor : d.color,
+          pointBorderWidth: idx === 0 ? 1.5 : 0,
+          tension: 0.25,
+          fill: false,
+          hidden: !state.ustVisible.has(idx)
+        }));
+
+        const renderUstPills = () => {
+          const el = document.getElementById("ustCurvePills");
+          if (!el) return;
+          el.innerHTML = ustDatasets.map((ds, idx) => {
+            const on = state.ustVisible.has(idx);
+            const dashStyle = ds.borderDash && ds.borderDash.length ? "border-dashed" : "border-solid";
+            return `<button type="button" data-ust-idx="${idx}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-medium border transition ${
+              on ? "theme-card theme-text font-semibold" : "theme-btn theme-text-muted opacity-65 hover:opacity-100"
+            }" style="${on ? `border-color:${ds.borderColor}; background-color:${ds.borderColor}18;` : ""}">
+              <span class="inline-block w-2.5 h-0 border-t-2 ${dashStyle}" style="border-color:${ds.borderColor}; opacity:${on ? 1 : 0.45};"></span>
+              <span>${ds.label}</span>
+            </button>`;
+          }).join("");
+          el.querySelectorAll("[data-ust-idx]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const i = Number(btn.getAttribute("data-ust-idx"));
+              if (state.ustVisible.has(i)) {
+                if (state.ustVisible.size <= 1) return;
+                state.ustVisible.delete(i);
+              } else {
+                state.ustVisible.add(i);
+              }
+              if (state.charts.ustCurve) {
+                state.charts.ustCurve.setDatasetVisibility(i, state.ustVisible.has(i));
+                state.charts.ustCurve.update();
+              }
+              renderUstPills();
+            });
+          });
+        };
+        renderUstPills();
+
         state.charts.ustCurve = new Chart(curveEl.getContext("2d"), {
           type: "line",
           data: {
             labels: tenorSpecs.map(t => t.lbl),
-            datasets: [
-              {
-                label: "Current",
-                data: curArr,
-                borderColor: "#0ea5e9",
-                backgroundColor: "rgba(14,165,233,0.10)",
-                borderWidth: 2.4,
-                pointRadius: 3.5,
-                pointBackgroundColor: "#0ea5e9",
-                pointBorderColor: ringColor,
-                pointBorderWidth: 1.5,
-                tension: 0.25,
-                fill: true
-              },
-              {
-                label: "1W Ago",
-                data: w1Arr,
-                borderColor: "#14b8a6",
-                borderWidth: 1.7,
-                borderDash: [3, 2],
-                pointRadius: 2.1,
-                pointBackgroundColor: "#14b8a6",
-                tension: 0.25,
-                fill: false
-              },
-              {
-                label: "1M Ago",
-                data: m1Arr,
-                borderColor: "#f59e0b",
-                borderWidth: 1.8,
-                borderDash: [6, 3],
-                pointRadius: 2.2,
-                pointBackgroundColor: "#f59e0b",
-                tension: 0.25,
-                fill: false
-              },
-              {
-                label: "YTD Start",
-                data: ytdArr,
-                borderColor: "#6366f1",
-                borderWidth: 1.7,
-                borderDash: [6, 2, 2, 2],
-                pointRadius: 2.1,
-                pointBackgroundColor: "#6366f1",
-                tension: 0.25,
-                fill: false
-              },
-              {
-                label: "1Y Ago",
-                data: y1Arr,
-                borderColor: "#f43f5e",
-                borderWidth: 1.7,
-                borderDash: [2, 2.5],
-                pointRadius: 2.1,
-                pointBackgroundColor: "#f43f5e",
-                tension: 0.25,
-                fill: false
-              }
-            ]
+            datasets: ustDatasets
           },
           plugins: [curveValueLabels, verticalCrosshairPlugin],
           options: {
@@ -3783,7 +3781,7 @@ const cols = [
             maintainAspectRatio: false,
             interaction: { mode: "index", intersect: false },
             hover: { mode: "index", intersect: false },
-            layout: { padding: { top: 14, right: 12, left: 2, bottom: 0 } },
+            layout: { padding: { top: 4, right: 10, left: 10, bottom: 0 } },
             plugins: {
               legend: { display: false },
               tooltip: {
@@ -3796,15 +3794,15 @@ const cols = [
             },
             scales: {
               x: {
-                ticks: { color: tickColor, font: { size: 10, family: "Inter", weight: "600" } },
+                ticks: { color: tickColor, font: { size: 10, family: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif", weight: "600" } },
                 grid: { display: false }
               },
               y: {
-                min: yMin,
-                max: yMax,
+                beginAtZero: false,
+                grace: "10%",
                 ticks: {
                   color: tickColor,
-                  font: { size: 9.5, family: "Inter" },
+                  font: { size: 9.5, family: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" },
                   callback: (v) => Number(v).toFixed(2) + "%"
                 },
                 grid: { color: gridColor }
