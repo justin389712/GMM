@@ -1236,7 +1236,7 @@ def fetch_fedwatch_zq(prior_fw=None):
     out_fw["asOf"] = hkt_stamp
     out_fw["meetings"] = updated_meetings
     peak_m = max(updated_meetings, key=lambda x: x.get("impliedRate", 0))
-    out_fw["peakRate"] = f"{peak_m['impliedRate']:.2f}%"
+    out_fw["peakRate"] = round(float(peak_m["impliedRate"]), 2)
     out_fw["peakLabel"] = peak_m.get("label", out_fw.get("peakLabel", ""))
     return out_fw
 
