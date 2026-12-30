@@ -142,6 +142,15 @@ def fetch_one(meta):
                 "spark": [], "intraday": [], "prevClose": round(float(prev_c), 4) if prev_c is not None else None
             }
         series = [(d, dedup[d][0], dedup[d][1]) for d in sorted(dedup.keys())][-520:]
+        if kind == "etf" and len(series) >= 2:
+            _ev_divs = ((data.get("events") or {}).get("dividends") or {})
+            _div_by_dt = {datetime.datetime.fromtimestamp(int(_k), tz=ex_tz).date().isoformat(): float(_v.get("amount") or 0.0) for _k, _v in _ev_divs.items()}
+            _ld, _lc, _la = series[-1]
+            _pd, _pc, _pa = series[-2]
+            _da = _div_by_dt.get(_ld, 0.0)
+            if _da > 0 and _pc > _da and abs(_pa - _pc) < 1e-4 and abs(_la - _lc) < 1e-4:
+                _fac = (_pc - _da) / _pc
+                series = [(_d, _c, _a * _fac if _d < _ld else _a) for _d, _c, _a in series]
         with _CACHE_LOCK:
             MARKET_HIST_CACHE["yahoo"][sym] = [[d, round(c, 5), round(a, 5)] for d, c, a in series]
         last_d, last_c, last_a = series[-1]
@@ -881,9 +890,11 @@ def build_commentary_data(payload, fred_out, prior=None):
         ("GNews", "https://news.google.com/rss/search?q=(Nvidia+OR+Apple+OR+Microsoft+OR+Amazon+OR+Alphabet+OR+Meta+OR+Tesla+OR+Oracle+OR+TSMC+OR+Broadcom+OR+Micron+OR+FedEx+OR+Nike+OR+JPMorgan+OR+Goldman)+(earnings+OR+guidance+OR+revenue+OR+CEO+OR+%22Jensen+Huang%22+OR+%22Jamie+Dimon%22)+when:7d&hl=en-US&gl=US&ceid=US:en", "CORP"),
         ("GNews", "https://news.google.com/rss/search?q=(oil+OR+OPEC+OR+%22Middle+East%22+OR+Iran+OR+Russia+OR+Ukraine+OR+China+OR+gold+OR+credit+OR+Treasury+auction)+(markets+OR+prices+OR+yields+OR+dollar)+when:7d&hl=en-US&gl=US&ceid=US:en", "GEO"),
         ("WSJ", "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain", None),
+        ("GNews", "https://news.google.com/rss/search?q=(site:wsj.com+OR+site:marketwatch.com+OR+site:barrons.com+OR+site:washingtonpost.com)+(markets+OR+Fed+OR+Treasury+OR+economy+OR+tariffs)+when:3d&hl=en-US&gl=US&ceid=US:en", None),
+        ("GNews", "https://news.google.com/rss/search?q=(site:finance.yahoo.com)+(markets+OR+stocks+OR+Treasury+OR+Fed+OR+oil+OR+gold)+when:3d&hl=en-US&gl=US&ceid=US:en", None),
     ]
-    tier1_outlets = {"Reuters", "Bloomberg", "Wall Street Journal", "The Wall Street Journal", "WSJ", "Barron's", "Barrons", "MarketWatch", "CNBC", "AP News", "Associated Press"}
-    tier2_outlets = {"MarketWatch", "Barron's", "Yahoo Finance", "Investing.com", "South China Morning Post", "Nikkei Asia", "Politico"}
+    tier1_outlets = {"Wall Street Journal", "The Wall Street Journal", "WSJ", "MarketWatch", "Barron's", "Barrons", "Washington Post", "The Washington Post"}
+    tier2_outlets = {"Yahoo Finance", "CNBC", "AP News", "Associated Press"}
     trusted_outlets = tier1_outlets | tier2_outlets
     fluff_kw = re.compile(r"\b(wedding|dating|horoscope|celebrity|recipe|movie|box office|nfl|nba|soccer|lottery|gift guide|picking game|quiz|year that was|best stocks to buy)\b", re.I)
     bellwether_kw = re.compile(r"\b(nvidia|apple|microsoft|amazon|alphabet|google|meta|tesla|oracle|tsmc|broadcom|micron|amd|intel|jpmorgan|goldman|morgan stanley|bofa|fedex|nike|walmart|exxon|berkshire|jensen huang|jamie dimon|tim cook|sam altman|elon musk)\b", re.I)
@@ -943,8 +954,8 @@ def build_commentary_data(payload, fred_out, prior=None):
                     d_src = (sp.replace("The Wall Street Journal", "WSJ")
                                .replace("Wall Street Journal", "WSJ")
                                .replace("Associated Press", "AP")
-                               .replace("South China Morning Post", "SCMP"))
-                if d_src in ("FT", "Financial Times") or raw_outlet in ("FT", "Financial Times") or "ft.com" in (link or "").lower():
+                               .replace("The Washington Post", "Washington Post").replace("South China Morning Post", "SCMP"))
+                if (d_src in ("FT", "Financial Times", "Bloomberg", "Reuters") or raw_outlet in ("FT", "Financial Times", "Bloomberg", "Reuters") or any(bad in (link or "").lower() for bad in ("ft.com", "bloomberg.com", "reuters.com"))):
                     continue
                 ts = 0
                 dt_label = ""
@@ -959,7 +970,7 @@ def build_commentary_data(payload, fred_out, prior=None):
                         dt_label = dto.strftime("%b %d")
                     except Exception:
                         pass
-                norm = re.sub(r"[^a-z0-9]+", "", title.lower())[:40]
+                norm = re.sub(r"[^\w]+", "", title.lower())[:40]
                 if norm in seen:
                     continue
                 seen.add(norm)
@@ -1001,7 +1012,7 @@ def build_commentary_data(payload, fred_out, prior=None):
         b_items.sort(key=lambda x: (x["_score"], x["_ts"]), reverse=True)
         if b_items:
             top = b_items[0]
-            norm = re.sub(r"[^a-z0-9]+", "", top["title"].lower())[:36]
+            norm = re.sub(r"[^\w]+", "", top["title"].lower())[:36]
             used_norms.add(norm)
             bucket_counts[b] += 1
             picked.append(top)
