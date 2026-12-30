@@ -511,7 +511,7 @@
           </div>
           <div id="dynFilterPills" class="flex flex-wrap items-center gap-1"></div>
         </div>
-        <ul id="keyDynamicsList" class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs theme-text-sub leading-snug"></ul>
+        <ul id="keyDynamicsList" class="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2.5 text-xs theme-text-sub leading-relaxed"></ul>
         <div id="keyDynamicsFooter" class="pt-2 border-t theme-border text-[10px] theme-text-muted mono"></div>
       </div>
 
@@ -2519,14 +2519,9 @@ else:
           ? `<a href="${d.url}" target="_blank" rel="noopener" class="theme-text hover:underline font-medium">${d.title}</a>`
           : `<span class="theme-text font-medium">${d.title}</span>`;
         return `
-          <li class="grid grid-cols-[62px_1fr] items-start gap-2">
-            <div class="text-left">
-              <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-semibold border mt-0.5 mono ${cls}">${d.tag}</span>
-            </div>
-            <div class="min-w-0 text-left">
-              <div class="leading-snug">${inner}</div>
-              <div class="text-[10px] theme-text-muted mono mt-0.5">${d.source}${d.date ? " · " + d.date : ""}</div>
-            </div>
+          <li class="leading-relaxed">
+            <div><span class="inline-block px-1.5 py-0.5 rounded text-[8.5px] font-semibold border mono uppercase mr-1.5 align-baseline ${cls}">${d.tag}</span>${inner}</div>
+            <div class="text-[10px] theme-text-muted mono mt-0.5">${d.source}${d.date ? " · " + d.date : ""}</div>
           </li>
         `;
       }).join("");
