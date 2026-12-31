@@ -2165,22 +2165,27 @@ const cols = [
         const fmtNoteLinks = s => {
           const esc = String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
           const withBold = esc.replace(/\*\*([^*]+)\*\*/g, '<strong class="theme-text font-semibold">$1</strong>');
-          return withBold.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
+          const withLinks = withBold.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
             const cleanUrl = url.replace(/&amp;/g, "&").replace(/"/g, "&quot;");
             return `<a href="${cleanUrl}" target="_blank" rel="noopener noreferrer" class="c-info hover:underline font-medium">${label}</a>`;
           });
+          return withLinks.replace(/\[(WSJ|Barron(?:'|&#39;)s|MarketWatch|MW|WashPost|Axios|CNBC|Yahoo Finance|Morningstar|ETF\.com|ICI)(?:\s*[·•,/]\s*(?:WSJ|Barron(?:'|&#39;)s|MarketWatch|MW|WashPost|Axios|CNBC|Yahoo Finance|Morningstar|ETF\.com|ICI))*\]/g, m => {
+            const inner = m.slice(1, -1);
+            return `<span class="inline-block px-1 py-0.2 rounded bg-slate-500/10 border theme-border text-[9.5px] mono theme-text-muted ml-0.5 align-baseline">${inner}</span>`;
+          });
         };
         const bulletsHtml = Array.isArray(p.bullets) && p.bullets.length ? `
-          <div class="${hasBody ? "mt-2.5 pt-2.5 border-t theme-border " : ""}space-y-3">
-            ${p.bullets.map(b => {
+          <div class="${hasBody ? "mt-2.5 pt-2.5 border-t theme-border " : ""}grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            ${p.bullets.map((b, idx) => {
               const subItems = Array.isArray(b.items) && b.items.length ? b.items : (b.text ? [b.text] : []);
+              const isFull = idx === 0 || idx === p.bullets.length - 1 || /EXEC|FLOWS/i.test(b.asset || "");
               return `
-                <div class="leading-relaxed">
-                  <div class="mb-1">
+                <div class="${isFull ? "md:col-span-2" : ""} rounded-lg border theme-border bg-slate-500/[0.03] px-3 py-2.5 leading-relaxed">
+                  <div class="mb-1.5 flex items-center justify-between">
                     <span class="inline-block px-1.5 py-0.5 rounded text-[8.5px] font-semibold border mono uppercase tracking-wide ${tagCls[b.tone] || tagCls.sky}">${b.asset}</span>
                   </div>
-                  <ul class="space-y-1 pl-3.5 list-disc marker:text-slate-400">
-                    ${subItems.map(it => `<li class="theme-text-sub text-[12px] leading-relaxed">${fmtNoteLinks(it)}</li>`).join("")}
+                  <ul class="space-y-1.5 pl-3.5 list-disc marker:text-slate-400">
+                    ${subItems.map(it => `<li class="theme-text-sub text-[11.5px] leading-relaxed">${fmtNoteLinks(it)}</li>`).join("")}
                   </ul>
                 </div>
               `;

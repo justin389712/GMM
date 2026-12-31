@@ -203,6 +203,202 @@ def _fetch_free_lead_text(url, max_chars=700, timeout=6):
     except Exception:
         return ""
 
+def _clean_email_html(raw_html: str) -> str:
+    """Strip CSS, scripts, tracking links, zero-width chars, and newsletter footers."""
+    import html as _h
+    from html.parser import HTMLParser
+
+    class _TextExtractor(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.skip = False
+            self.parts = []
+        def handle_starttag(self, tag, attrs):
+            if tag in ("style", "script", "head", "title"):
+                self.skip = True
+            elif tag in ("p", "div", "br", "tr", "li", "h1", "h2", "h3", "td"):
+                self.parts.append("\n")
+        def handle_endtag(self, tag):
+            if tag in ("style", "script", "head", "title"):
+                self.skip = False
+        def handle_data(self, data):
+            if not self.skip:
+                self.parts.append(data)
+
+    p = _TextExtractor()
+    try:
+        p.feed(raw_html or "")
+    except Exception:
+        return ""
+    text = _h.unescape("".join(p.parts))
+    text = re.sub(r"https?://\S+", "", text)
+    text = re.sub(r"[\u200b-\u200f\u00ad\u034f\ufeff]+", "", text)
+    skip_phrases = (
+        "unsubscribe", "privacy policy", "cookie policy", "all rights reserved",
+        "view in browser", "advertise with us", "manage your newsletters",
+        "update your email preferences", "dow jones & company", "terms of use",
+        "copyright ©", "read in app", "forward to a friend",
+    )
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines()]
+    kept = [ln for ln in lines if len(ln) >= 3 and not any(sp in ln.lower() for sp in skip_phrases)]
+    return "\n".join(kept)
+
+
+def _match_approved_newsletter_publisher(from_hdr: str, subject: str):
+    """Strict 5-publisher allowlist: WSJ, Barron's, MarketWatch, Washington Post, Axios ONLY."""
+    f_low = (from_hdr or "").lower()
+    s_low = (subject or "").lower()
+    if any(k in f_low for k in ("wsj.com", "wall street journal", "interactive.wsj.com")):
+        return "WSJ"
+    if any(k in f_low for k in ("barrons.com", "barron's", "barrons")):
+        return "Barron's"
+    if any(k in f_low for k in ("marketwatch.com", "marketwatch")):
+        return "MarketWatch"
+    if any(k in f_low for k in ("washingtonpost.com", "washpost", "washington post")):
+        return "WashPost"
+    if any(k in f_low for k in ("axios.com", "axios")):
+        return "Axios"
+    # Fallback check if forwarded from user's own address with publisher clearly in subject
+    if "wsj" in s_low or "wall street journal" in s_low:
+        return "WSJ"
+    if "barron" in s_low:
+        return "Barron's"
+    if "marketwatch" in s_low:
+        return "MarketWatch"
+    if "washington post" in s_low or "washpost" in s_low:
+        return "WashPost"
+    if "axios" in s_low:
+        return "Axios"
+    return None
+
+
+def _fetch_gmail_newsletters(max_hours=48, max_emails=18, max_chars_per_email=2200, max_total_chars=18000):
+    """Read-only IMAP pull of past 24-48h WSJ/Barron's/MarketWatch/WashPost/Axios newsletters from GMM-Feed label.
+    Never marks messages read, never persists raw email text to disk/JSON, gracefully returns [] if unconfigured."""
+    user = os.environ.get("GMAIL_USER", "").strip()
+    pw = os.environ.get("GMAIL_APP_PASSWORD", "").strip()
+    label = (os.environ.get("GMAIL_LABEL", "") or "GMM-Feed").strip()
+    if not user or not pw:
+        return []
+    import imaplib, email
+    from email.header import decode_header
+    from email.utils import parsedate_to_datetime as _epdt
+
+    def _dec(hdr_val):
+        if not hdr_val:
+            return ""
+        parts = []
+        for chunk, enc in decode_header(hdr_val):
+            if isinstance(chunk, bytes):
+                parts.append(chunk.decode(enc or "utf-8", errors="ignore"))
+            else:
+                parts.append(str(chunk))
+        return "".join(parts).strip()
+
+    skip_subj = re.compile(
+        r"\b(health|wellness|lifestyle|recipe|cooking|crossword|puzzle|horoscope|sports|nfl|nba|soccer|movie|tv show|books|travel|weather|personal finance|retire|social security|mortgage rates today|real estate listings)\b",
+        re.I,
+    )
+    now_ts = datetime.datetime.now(datetime.timezone.utc).timestamp()
+    since_str = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)).strftime("%d-%b-%Y")
+
+    results = []
+    total_chars = 0
+    M = None
+    try:
+        M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=15)
+        M.login(user, pw)
+        # Try exact label, quoted label, and fallback [Gmail]/All Mail if label missing
+        sel_ok = False
+        for mbox in (f'"{label}"', label):
+            typ, _ = M.select(mbox, readonly=True)
+            if typ == "OK":
+                sel_ok = True
+                break
+        if not sel_ok:
+            print(f"[WARN] Gmail label '{label}' not found; skipping newsletter pull.")
+            return []
+        typ, data = M.search(None, f'(SINCE "{since_str}")')
+        if typ != "OK" or not data or not data[0]:
+            return []
+        msg_ids = data[0].split()[-max_emails:]
+        for mid in reversed(msg_ids):
+            if total_chars >= max_total_chars:
+                break
+            typ, msg_data = M.fetch(mid, "(RFC822)")
+            if typ != "OK" or not msg_data or not msg_data[0]:
+                continue
+            raw_bytes = msg_data[0][1]
+            if not isinstance(raw_bytes, (bytes, bytearray)):
+                continue
+            msg = email.message_from_bytes(raw_bytes)
+            from_hdr = _dec(msg.get("From", ""))
+            subj = _dec(msg.get("Subject", ""))
+            pub = _match_approved_newsletter_publisher(from_hdr, subj)
+            if not pub or skip_subj.search(subj):
+                continue
+            date_hdr = msg.get("Date", "")
+            date_lbl = ""
+            if date_hdr:
+                try:
+                    dt_e = _epdt(date_hdr)
+                    if dt_e.tzinfo is None:
+                        dt_e = dt_e.replace(tzinfo=datetime.timezone.utc)
+                    age_h = (now_ts - dt_e.timestamp()) / 3600.0
+                    if age_h > max_hours:
+                        continue
+                    date_lbl = dt_e.astimezone(datetime.timezone(datetime.timedelta(hours=8))).strftime("%b %d %H:%M HKT")
+                except Exception:
+                    pass
+            html_body, plain_body = "", ""
+            if msg.is_multipart():
+                for part in msg.walk():
+                    ctype = (part.get_content_type() or "").lower()
+                    disp = (part.get("Content-Disposition") or "").lower()
+                    if "attachment" in disp:
+                        continue
+                    payload_b = part.get_payload(decode=True)
+                    if not payload_b:
+                        continue
+                    cs = part.get_content_charset() or "utf-8"
+                    txt = payload_b.decode(cs, errors="ignore")
+                    if ctype == "text/html" and not html_body:
+                        html_body = txt
+                    elif ctype == "text/plain" and not plain_body:
+                        plain_body = txt
+            else:
+                payload_b = msg.get_payload(decode=True)
+                if payload_b:
+                    cs = msg.get_content_charset() or "utf-8"
+                    txt = payload_b.decode(cs, errors="ignore")
+                    if (msg.get_content_type() or "").lower() == "text/html":
+                        html_body = txt
+                    else:
+                        plain_body = txt
+            cleaned = _clean_email_html(html_body) if html_body else re.sub(r"https?://\S+", "", plain_body or "").strip()
+            cleaned = cleaned[:max_chars_per_email].strip()
+            if len(cleaned) < 80:
+                continue
+            results.append({
+                "publisher": pub,
+                "subject": subj[:160],
+                "received": date_lbl,
+                "body": cleaned,
+            })
+            total_chars += len(cleaned)
+        print(f"        Gmail '{label}' newsletters ingested (in-memory only): {len(results)} emails ({total_chars:,} chars)")
+        return results
+    except Exception as _gerr:
+        print(f"[WARN] Gmail newsletter fetch skipped: {_gerr}")
+        return []
+    finally:
+        if M is not None:
+            try:
+                M.logout()
+            except Exception:
+                pass
+
+
 def fetch_one(meta):
     sym, name, group, subcat, kind = meta
     if sym in ("US3M", "US2Y", "US5Y", "US10Y", "US30Y", "DE10Y") or kind == "spread_bps":
@@ -1763,11 +1959,13 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
     ds_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if ds_key or gem_key:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as _ip_ex:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as _ip_ex:
             _f_spx = _ip_ex.submit(_fetch_intraday_session_profile, "^GSPC", False)
             _f_tnx = _ip_ex.submit(_fetch_intraday_session_profile, "^TNX", True)
+            _f_gm = _ip_ex.submit(_fetch_gmail_newsletters)
             spx_profile = _f_spx.result()
             tnx_profile = _f_tnx.result()
+            gmail_newsletters = _f_gm.result()
         free_targets = [
             x for x in picked
             if x.get("tag") in ("MARKETS", "MACRO", "POLICY")
@@ -1855,27 +2053,29 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
             "headlines": hl_for_llm,
             "free_market_wrap_excerpts": free_excerpts,
             "flow_headlines": [f"{x['title']} ({_reg_src(x['source'], x.get('url', ''))})" for x in _spec_rss.get("FLOWS", [])],
+            "gmail_newsletters": gmail_newsletters,
         }
         ai_prompt = (
-            "You are a senior institutional multi-asset desk strategist writing the daily Global Markets Morning Note for an asset-management CIO. "
-            "Write fluent, analytical institutional English prose—NOT a telegraphic list of raw tickers. "
-            "Synthesize the market data, headlines, and free market wrap excerpts into EXACTLY 6 sections, where each section has `asset`, `tone`, and `items` (an array of concise, self-contained bullets with `**Bold Lead-In:**` phrasing, 1-2 tight sentences each):\n"
-            "1) `EXEC SUMMARY` (tone `sky`): 3 to 5 crisp bullets highlighting the day's most important cross-asset moves, policy shifts, and market drivers. Distinguish facts from market pricing.\n"
-            "2) `MACRO & POLICY` (tone `rose`): 1 to 3 bullets covering ONLY material catalysts from the past 24-48 hours (major central banks, key inflation/labor data, trade/geopolitics) plus FedWatch pricing and next upcoming event. Omit stale or minor central bank filler.\n"
+            "You are a senior institutional Multi-Asset CIO briefing editor writing a compact, high-signal 2-minute Morning Tear-Sheet in crisp English. "
+            "Synthesize the live market data, `gmail_newsletters` (full-text WSJ, Barron's, MarketWatch, WashPost, Axios emails when provided), RSS headlines, and free market wrap excerpts into EXACTLY 6 sections, where each section has `asset`, `tone`, and `items` (an array of ultra-crisp bullets):\n"
+            "1) `EXEC SUMMARY` (tone `sky`): 3 to 5 bullets covering the day's most important cross-asset moves, policy/macro regime shifts, geopolitical/tariff risks, and market drivers. Distinguish facts from market pricing.\n"
+            "2) `MACRO & POLICY` (tone `rose`): 2 to 3 bullets covering ONLY material catalysts from the past 24-48 hours (major central banks, inflation/labor data, geopolitics & trade policy) plus FedWatch pricing and next upcoming event. Omit stale or minor central bank filler.\n"
             "3) `RATES & CREDITS` (tone `sky`): EXACTLY 2 bullets:\n"
-            "   - `**Rates:**` Summarize US Treasury curve moves (2Y/5Y/10Y/30Y, 2s10s), DE 10Y Bund, and Treasury duration ETFs (`SHY`, `IEF`, `TLT`), linking to market news catalysts (never lagged FRED commentary).\n"
+            "   - `**Rates:**` Summarize US Treasury curve moves (2Y/5Y/10Y/30Y, 2s10s), DE 10Y Bund, and Treasury duration ETFs (`SHY`, `IEF`, `TLT`), integrating verified drivers from newsletters/media (never lagged FRED commentary).\n"
             "   - `**Credits:**` Explain `LQD` (IG) and `HYG` (HY) performance relative to Treasuries (`IEF`/`TLT`) and briefly contrast sector/asset credit proxies (`BKLN`, `JAAA`, `MBB`, `EMB`, `PFF`). Do NOT include lagged OAS or fund flows here.\n"
             "4) `EQUITIES` (tone `emerald`): EXACTLY 2 bullets:\n"
             "   - `**US:**` S&P 500, Nasdaq 100, Dow, Russell 2000, Growth vs. Value rotation, leading/lagging sectors, and grounded catalysts.\n"
             "   - `**Europe & Asia:**` STOXX 600, FTSE 100, Nikkei 225, Hang Seng, China (`ASHR`/`MCHI`), India (`INDA`), and notable regional drivers.\n"
             "5) `GOLD & CMD` (tone `amber`): EXACTLY 2 bullets:\n"
-            "   - `**Gold & FX:**` Gold price move alongside DXY and major FX pairs (EUR/USD, USD/JPY, USD/CNH) with fresh drivers only (NO stale quarterly/midyear gold statistics).\n"
+            "   - `**Gold & FX:**` Gold move alongside DXY and major FX pairs (EUR/USD, USD/JPY, USD/CNH) with fresh drivers only (NO stale quarterly/midyear gold statistics).\n"
             "   - `**Energy & Metals:**` WTI, Brent, NatGas, Silver, Copper moves and fresh drivers.\n"
-            "6) `FUND FLOWS` (tone `amber`): 1 to 2 bullets covering equity & fixed-income ETF/mutual fund flows from `flow_headlines` (note as-of dates for weekly/monthly figures) plus curated ETF tape breadth.\n\n"
-            "STRICT RULES:\n"
-            "- CAUSAL, TIMELINE & CURVE DISCIPLINE: Check BOTH `spx_intraday_profile` AND `us10y_intraday_profile` plus the full US curve (2Y/5Y/10Y/30Y) before linking any equity or bond move to a news event. NEVER write 'retreated after X', 'fell on X', or 'Treasury yields were lower after X' if the intraday profile shows the move happened before the release or was <2bp after 14:00 ET, OR if 30Y moved higher while 2Y/10Y dipped (even if a headline uses shorthand like 'Yields Lower After Fed Minutes'). Describe the actual curve shape and intraday sequence accurately.\n"
+            "6) `FUND FLOWS` (tone `amber`): 1 to 2 bullets covering equity & fixed-income ETF/mutual fund flows from `flow_headlines` and `gmail_newsletters` (note as-of dates for weekly/monthly figures) plus curated ETF tape breadth.\n\n"
+            "STYLE, DEDUPLICATION & PRECISION RULES:\n"
+            "- BULLET FORMAT: Start every bullet with a punchy **2–4 word bold anchor** (e.g., `**10Y UST Near 5.06%:**`, `**FOMC Hawkish Tilt:**`, `**Rates:**`, `**Credits:**`), followed by 1–2 tight sentences with exact figures, tickers, bps/% moves, and verified catalysts. Zero prose padding, zero filler.\n"
+            "- DEDUPLICATE ACROSS SOURCES: Merge overlapping coverage across WSJ, Barron's, MarketWatch, WashPost, and Axios into a SINGLE bullet with multi-source attribution (e.g., `[WSJ · Barron's]` for newsletter-only facts, or `[SRCn]` for RSS links). Strictly EXCLUDE health, wellness, lifestyle, entertainment, sports, weather/culture, personal-finance advice columns, and ads.\n"
+            "- CAUSAL, TIMELINE & CURVE DISCIPLINE: Check BOTH `spx_intraday_profile` AND `us10y_intraday_profile` plus the full US curve (2Y/5Y/10Y/30Y) before linking any equity or bond move to a news event. NEVER write 'retreated after X', 'fell on X', or 'Treasury yields were lower after X' if the intraday profile shows the move happened before the release or was <2bp after 14:00 ET, OR if 30Y moved higher while 2Y/10Y dipped. Describe the true intraday sequence and curve shape accurately.\n"
             "- NO ADVISORY FILLER: Do NOT include CIO implications, portfolio impact, investment advice, or any Allocator Takeaway.\n"
-            "- EXACT GROUNDING & CITATIONS: Preserve EVERY exact number, ticker, and date from the input; never invent figures or cite FT/Bloomberg/Reuters. Cite sources ONLY via exact [SRCn] tokens from the input (e.g., '([SRC1])'); NEVER output raw URLs or markdown links.\n"
+            "- EXACT GROUNDING: Preserve EVERY exact number, ticker, and date from the input; never invent figures or cite FT/Bloomberg/Reuters. NEVER output raw http/https URLs or markdown links.\n"
             "- Return STRICT JSON ONLY: {\"bullets\":[{\"asset\":\"EXEC SUMMARY\",\"tone\":\"sky\",\"items\":[...]}, ...]} with all 6 sections.\n\n"
             + json.dumps(structured_data, ensure_ascii=False)
         )
@@ -1927,7 +2127,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
                 accepted = _accept_ai_bullets(parsed_ds)
                 if accepted:
                     bullets_6 = accepted
-                    quick_source = f"Updated 4x/Day (07:30·12:30·17:00·22:30 HKT) · Latest: {hkt_stamp} · DeepSeek Desk Note (All Headline RSS + Intraday Guard)"
+                    quick_source = f"Updated 4x/Day (07:30·12:30·17:00·22:30 HKT) · Latest: {hkt_stamp} · DeepSeek Desk Note (" + (f"Gmail {len(gmail_newsletters)} Newsletters + " if gmail_newsletters else "") + "RSS + Intraday Guard)"
                     ai_applied = True
             except Exception as _ds_err:
                 print(f"[WARN] DeepSeek polish skipped: {_ds_err}")
