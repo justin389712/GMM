@@ -1540,7 +1540,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
         + _ev_tail
     )
 
-    quick_source = f"Auto-Synthesized (4x/Day Refresh) · Yahoo + US Treasury + NY Fed + FRED + Paid RSS · {hkt_stamp}"
+    quick_source = f"Updated 4x/Day (07:30·12:30·17:00·22:30 HKT) · Latest: {hkt_stamp} · Yahoo + FRED + All Headline RSS"
 
     # Optional AI narrative polish: DeepSeek API primary (HK-accessible), Gemini fallback, rule-based fallback
     ds_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
@@ -1551,7 +1551,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
             "regime": regime,
             "pillars_draft": bullets_6,
             "takeaway_draft": takeaway_txt,
-            "headlines": [f"[{d['tag']}] {d['title']} ({_reg_src(d.get('source', ''), d.get('url', ''))})" for d in picked_clean[:10] if d.get("tag") != "ALTS"],
+            "headlines": [f"[{d['tag']}] {d['title']} ({_reg_src(d.get('source', ''), d.get('url', ''))})" for d in picked_clean if d.get("tag") != "ALTS"],
             "flow_headlines": [f"{x['title']} ({_reg_src(x['source'], x.get('url', ''))})" for x in _spec_rss.get("FLOWS", [])],
         }
         ai_prompt = (
@@ -1591,7 +1591,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
                 if isinstance(parsed_ds.get("bullets"), list) and len(parsed_ds["bullets"]) == 6 and parsed_ds.get("takeaway"):
                     bullets_6 = parsed_ds["bullets"]
                     takeaway_txt = parsed_ds["takeaway"]
-                    quick_source = f"Auto-Refreshed (4x/Day DeepSeek Desk Note) · Yahoo + FRED + Paid RSS · {hkt_stamp}"
+                    quick_source = f"Updated 4x/Day (07:30·12:30·17:00·22:30 HKT) · Latest: {hkt_stamp} · DeepSeek Desk Note (All Headline RSS)"
                     ai_applied = True
             except Exception as _ds_err:
                 print(f"[WARN] DeepSeek polish skipped: {_ds_err}")
@@ -1610,7 +1610,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
                 if isinstance(parsed_g.get("bullets"), list) and len(parsed_g["bullets"]) == 6 and parsed_g.get("takeaway"):
                     bullets_6 = parsed_g["bullets"]
                     takeaway_txt = parsed_g["takeaway"]
-                    quick_source = f"Auto-Refreshed (4x/Day Gemini Desk Note) · Yahoo + FRED + Paid RSS · {hkt_stamp}"
+                    quick_source = f"Updated 4x/Day (07:30·12:30·17:00·22:30 HKT) · Latest: {hkt_stamp} · Gemini Desk Note (All Headline RSS)"
             except Exception as _gem_err:
                 print(f"[WARN] Gemini polish skipped: {_gem_err}")
 
