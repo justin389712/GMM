@@ -88,8 +88,13 @@ def _fetch_intraday_5d(sym, timeout=8):
     pc = days[s_days[-2]][-1] if len(s_days) >= 2 and days[s_days[-2]] else d2.get("meta", {}).get("chartPreviousClose")
     return pts_1d, pts_wtd, pts_1w, (round(float(pc), 4) if pc is not None else None)
 
-def _fetch_intraday_session_profile(sym="^GSPC", timeout=8):
-    """Fetch 2d/5m bars for the latest US session to prevent post-hoc causal hallucinations."""
+def _fetch_intraday_session_profile(sym="^GSPC", is_yield=False, timeout=8):
+    """Fetch 2d/5m bars in US Eastern Time to prevent post-hoc causal hallucinations on equities and rates."""
+    try:
+        from zoneinfo import ZoneInfo as _ZI
+        et_tz = _ZI("America/New_York")
+    except Exception:
+        et_tz = datetime.timezone(datetime.timedelta(hours=-5))
     try:
         u = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=2d&interval=5m"
         with urllib.request.urlopen(urllib.request.Request(u, headers=HEADERS), timeout=timeout) as r:
@@ -100,14 +105,13 @@ def _fetch_intraday_session_profile(sym="^GSPC", timeout=8):
         op = q0.get("open") or cl
         hi = q0.get("high") or cl
         lo = q0.get("low") or cl
-        tz_off = res.get("meta", {}).get("gmtoffset", -18000) or -18000
         by_day = {}
         for t, o, h, l, c in zip(ts, op, hi, lo, cl):
             if t is None or c is None:
                 continue
-            dt_loc = datetime.datetime.utcfromtimestamp(t + tz_off)
-            d_str = dt_loc.strftime("%Y-%m-%d")
-            hm = dt_loc.strftime("%H:%M")
+            dt_et = datetime.datetime.fromtimestamp(t, tz=et_tz)
+            d_str = dt_et.strftime("%Y-%m-%d")
+            hm = dt_et.strftime("%H:%M")
             by_day.setdefault(d_str, []).append((hm, float(o if o is not None else c), float(h if h is not None else c), float(l if l is not None else c), float(c)))
         if not by_day:
             return ""
@@ -125,17 +129,47 @@ def _fetch_intraday_session_profile(sym="^GSPC", timeout=8):
         post2 = [b for b in bars if b[0] >= "14:00"]
         phase_txt = ""
         if prev_c and pre2 and post2:
-            pre2_chg = (pre2[-1][4] / prev_c - 1.0) * 100.0
-            post2_chg = (end_px / pre2[-1][4] - 1.0) * 100.0
-            phase_txt = f"; move by 13:55 ET: {pre2_chg:+.2f}%, move 14:00-{end_hm} ET: {post2_chg:+.2f}%"
-        pc_txt = f"prev_close {prev_c:.2f}, " if prev_c else ""
+            if is_yield:
+                pre2_bp = (pre2[-1][4] - prev_c) * 100.0
+                post2_bp = (end_px - pre2[-1][4]) * 100.0
+                phase_txt = f"; move by 13:55 ET: {pre2_bp:+.1f}bp, move 14:00-{end_hm} ET: {post2_bp:+.1f}bp"
+            else:
+                pre2_chg = (pre2[-1][4] / prev_c - 1.0) * 100.0
+                post2_chg = (end_px / pre2[-1][4] - 1.0) * 100.0
+                phase_txt = f"; move by 13:55 ET: {pre2_chg:+.2f}%, move 14:00-{end_hm} ET: {post2_chg:+.2f}%"
+        dec = 3 if is_yield else 2
+        suf = "%" if is_yield else ""
+        pc_txt = f"prev_close {prev_c:.{dec}f}{suf}, " if prev_c else ""
         return (
-            f"{sym} {last_d} intraday (ET): {pc_txt}open {open_px:.2f} ({open_hm}), "
-            f"high {hi_bar[2]:.2f} ({hi_bar[0]}), low {lo_bar[3]:.2f} ({lo_bar[0]}), "
-            f"latest/close {end_px:.2f} ({end_hm}){phase_txt}."
+            f"{sym} {last_d} intraday (ET): {pc_txt}open {open_px:.{dec}f}{suf} ({open_hm}), "
+            f"high {hi_bar[2]:.{dec}f}{suf} ({hi_bar[0]}), low {lo_bar[3]:.{dec}f}{suf} ({lo_bar[0]}), "
+            f"latest/close {end_px:.{dec}f}{suf} ({end_hm}){phase_txt}."
         )
     except Exception:
         return ""
+
+def _fetch_commodity_etf_anchors(timeout=8):
+    """Fetch clean, rollover-free ETF returns (GLD, SLV, CPER) to guard against Yahoo continuous futures rollover glitches."""
+    def _one(sym):
+        try:
+            u = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=10d&interval=1d"
+            with urllib.request.urlopen(urllib.request.Request(u, headers=HEADERS), timeout=timeout) as r:
+                res = json.loads(r.read().decode())["chart"]["result"][0]
+            cl = [float(c) for c in ((res.get("indicators", {}).get("quote") or [{}])[0].get("close") or []) if c is not None]
+            if len(cl) < 2:
+                return sym, None
+            p_now, p_prev = cl[-1], cl[-2]
+            d1 = (p_now / p_prev - 1.0) * 100.0
+            w1 = ((p_now / cl[-6] - 1.0) * 100.0) if len(cl) >= 6 else ((p_now / cl[0] - 1.0) * 100.0)
+            return sym, {"price": round(p_now, 2), "1D": round(d1, 2), "1W": round(w1, 2)}
+        except Exception:
+            return sym, None
+    out = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+        for sym, val in ex.map(_one, ("GLD", "SLV", "CPER")):
+            if val:
+                out[sym] = val
+    return out
 
 def _fetch_free_lead_text(url, max_chars=700, timeout=6):
     """Fetch lead paragraphs from free, non-paywalled market recap pages (CNBC/Yahoo/AP/Nasdaq). Never touches paywalls."""
@@ -151,7 +185,7 @@ def _fetch_free_lead_text(url, max_chars=700, timeout=6):
         req = urllib.request.Request(url, headers={**HEADERS, "Accept-Encoding": "identity"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             raw = r.read(180000).decode("utf-8", errors="ignore")
-        raw = re.sub(r"<(script|style|noscript|nav|header|footer)[^>]*>.*?</>", " ", raw, flags=re.S | re.I)
+        raw = re.sub(r"<(script|style|noscript|nav|header|footer)[^>]*>.*?</\1>", " ", raw, flags=re.S | re.I)
         paras = re.findall(r"<p[^>]*>(.*?)</p>", raw, flags=re.S | re.I)
         kept = []
         total = 0
@@ -1646,6 +1680,26 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
         "ETF and mutual fund flows remain selective across equity and fixed-income sleeves. "
     ) + f"Curated ETF tape breadth: {adv_pct}% advancing ({adv_cnt} up / {dec_cnt} down; leader {top_etf}, laggard {bot_etf})."
 
+    # Guard against Yahoo continuous futures rollover glitches (GC=F, SI=F, HG=F) using clean ETF anchors (GLD, SLV, CPER)
+    _etf_anchors = _fetch_commodity_etf_anchors()
+    _gld = _etf_anchors.get("GLD")
+    _slv = _etf_anchors.get("SLV")
+    _cper = _etf_anchors.get("CPER")
+
+    gold_label = f"Gold {fnum(gold_p, 1, '$')} ({fpct(gold_1d)}, {fpct(gold_1w)} 1W)"
+    gold_short = f"Gold {fnum(gold_p, 1, '$')} ({fpct(gold_1d)})"
+    if _gld and (gold_1d is None or abs(gold_1d - _gld["1D"]) > 0.6 or (gold_1d * _gld["1D"] < 0 and abs(_gld["1D"]) >= 0.2)):
+        gold_label = f"Gold (GLD {fpct(_gld['1D'])}, {fpct(_gld['1W'])} 1W)"
+        gold_short = f"Gold (GLD {fpct(_gld['1D'])})"
+
+    slv_label = f"Silver {fnum(slv_p, 2, '$')} ({fpct(slv_1d)})"
+    if _slv and (slv_1d is None or abs(slv_1d - _slv["1D"]) > 2.0 or abs(slv_1d) > 8.0):
+        slv_label = f"Silver (SLV {fpct(_slv['1D'])})"
+
+    cop_label = f"Copper {fnum(cop_p, 2, '$')} ({fpct(cop_1d)})"
+    if _cper and (cop_1d is None or abs(cop_1d - _cper["1D"]) > 3.5 or abs(cop_1d) > 6.0):
+        cop_label = f"Copper (CPER {fpct(_cper['1D'])})"
+
     # Relative performance of IG/HY vs Treasuries (IEF)
     ig_vs_tsy = f" ({fpct(lqd_1d - ief_1d)} vs. IEF)" if (lqd_1d is not None and ief_1d is not None) else ""
     hy_vs_tsy = f" ({fpct(hyg_1d - ief_1d)} vs. IEF)" if (hyg_1d is not None and ief_1d is not None) else ""
@@ -1655,7 +1709,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
             "asset": "EXEC SUMMARY",
             "tone": "sky",
             "items": [
-                f"**Cross-Asset Tone ({regime}):** S&P 500 {fpct(spx_1d)} ({fnum(spx_p, 1)}), US 10Y {fnum(us10_p, 2, '', '%')} ({fbp(us10_1d)}), DXY {fnum(dxy_p, 2)} ({fpct(dxy_1d)}), Gold {fnum(gold_p, 1, '$')} ({fpct(gold_1d)}), VIX {fnum(vix_p, 2)}.",
+                f"**Cross-Asset Tone ({regime}):** S&P 500 {fpct(spx_1d)} ({fnum(spx_p, 1)}), US 10Y {fnum(us10_p, 2, '', '%')} ({fbp(us10_1d)}), DXY {fnum(dxy_p, 2)} ({fpct(dxy_1d)}), {gold_short}, VIX {fnum(vix_p, 2)}.",
                 f"**Rates & Credit:** Treasury ETFs SHY {fpct(shy_1d)}, IEF {fpct(ief_1d)}, TLT {fpct(tlt_1d)}; credit proxies LQD {fpct(lqd_1d)}{ig_vs_tsy} and HYG {fpct(hyg_1d)}{hy_vs_tsy}.",
                 (f"**Key Catalyst:** {hl_macro}." if hl_macro else f"**US Leadership:** {style_txt}; {lead_sec} leads while {lag_sec} lags."),
             ]
@@ -1688,8 +1742,8 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
             "asset": "GOLD & CMD",
             "tone": "amber",
             "items": [
-                f"**Gold & FX:** Gold {fnum(gold_p, 1, '$')} ({fpct(gold_1d)}, {fpct(gold_1w)} 1W) alongside DXY {fnum(dxy_p, 2)} ({fpct(dxy_1d)}, EUR/USD {fnum(eur_p, 4)}, USD/JPY {fnum(jpy_p, 2)}, USD/CNH {fnum(cnh_p, 4)}).",
-                f"**Energy & Metals:** WTI {fnum(wti_p, 2, '$')} ({fpct(wti_1d)}, {fpct(wti_1w)} 1W), Brent {fnum(brt_p, 2, '$')} ({fpct(brt_1d)}), NatGas {fnum(ng_p, 2, '$')} ({fpct(ng_1d)}); Silver {fnum(slv_p, 2, '$')} ({fpct(slv_1d)}), Copper {fnum(cop_p, 2, '$')} ({fpct(cop_1d)})."
+                f"**Gold & FX:** {gold_label} alongside DXY {fnum(dxy_p, 2)} ({fpct(dxy_1d)}, EUR/USD {fnum(eur_p, 4)}, USD/JPY {fnum(jpy_p, 2)}, USD/CNH {fnum(cnh_p, 4)}).",
+                f"**Energy & Metals:** WTI {fnum(wti_p, 2, '$')} ({fpct(wti_1d)}, {fpct(wti_1w)} 1W), Brent {fnum(brt_p, 2, '$')} ({fpct(brt_1d)}), NatGas {fnum(ng_p, 2, '$')} ({fpct(ng_1d)}); {slv_label}, {cop_label}."
             ]
         },
         {
@@ -1709,7 +1763,11 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
     ds_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if ds_key or gem_key:
-        spx_profile = _fetch_intraday_session_profile("^GSPC")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as _ip_ex:
+            _f_spx = _ip_ex.submit(_fetch_intraday_session_profile, "^GSPC", False)
+            _f_tnx = _ip_ex.submit(_fetch_intraday_session_profile, "^TNX", True)
+            spx_profile = _f_spx.result()
+            tnx_profile = _f_tnx.result()
         free_targets = [
             x for x in picked
             if x.get("tag") in ("MARKETS", "MACRO", "POLICY")
@@ -1744,6 +1802,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
             "asOf_HKT": hkt_stamp,
             "regime": regime,
             "spx_intraday_profile": spx_profile,
+            "us10y_intraday_profile": tnx_profile,
             "us_equities": {
                 "SP500": f"{fnum(spx_p, 2)} ({fpct(spx_1d)}, {fpct(spx_ytd)} YTD)",
                 "Nasdaq100": f"{fnum(ndx_p, 2)} ({fpct(ndx_1d)}, {fpct(ndx_ytd)} YTD)",
@@ -1783,9 +1842,9 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
                 "EURUSD": f"{fnum(eur_p, 4)} ({fpct(eur_1d)})",
                 "USDJPY": f"{fnum(jpy_p, 2)} ({fpct(jpy_1d)})",
                 "USDCNH": f"{fnum(cnh_p, 4)} ({fpct(cnh_1d)})",
-                "Gold": f"{fnum(gold_p, 1, '$')} ({fpct(gold_1d)}, {fpct(gold_1w)} 1W)",
-                "Silver": f"{fnum(slv_p, 2, '$')} ({fpct(slv_1d)})",
-                "Copper": f"{fnum(cop_p, 2, '$')} ({fpct(cop_1d)})",
+                "Gold": gold_label,
+                "Silver": slv_label,
+                "Copper": cop_label,
                 "WTI": f"{fnum(wti_p, 2, '$')} ({fpct(wti_1d)}, {fpct(wti_1w)} 1W)",
                 "Brent": f"{fnum(brt_p, 2, '$')} ({fpct(brt_1d)})",
                 "NatGas": f"{fnum(ng_p, 2, '$')} ({fpct(ng_1d)})",
@@ -1814,7 +1873,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
             "   - `**Energy & Metals:**` WTI, Brent, NatGas, Silver, Copper moves and fresh drivers.\n"
             "6) `FUND FLOWS` (tone `amber`): 1 to 2 bullets covering equity & fixed-income ETF/mutual fund flows from `flow_headlines` (note as-of dates for weekly/monthly figures) plus curated ETF tape breadth.\n\n"
             "STRICT RULES:\n"
-            "- CAUSAL & TIMELINE DISCIPLINE: Check `spx_intraday_profile` and `free_market_wrap_excerpts` before linking any price move to a news event. NEVER write 'retreated after X', 'fell on X', or 'driven by X' if `spx_intraday_profile` shows the market already moved before the release (e.g., move by 13:55 ET vs 14:00-16:00 ET). Describe the true intraday sequence or use neutral framing.\n"
+            "- CAUSAL, TIMELINE & CURVE DISCIPLINE: Check BOTH `spx_intraday_profile` AND `us10y_intraday_profile` plus the full US curve (2Y/5Y/10Y/30Y) before linking any equity or bond move to a news event. NEVER write 'retreated after X', 'fell on X', or 'Treasury yields were lower after X' if the intraday profile shows the move happened before the release or was <2bp after 14:00 ET, OR if 30Y moved higher while 2Y/10Y dipped (even if a headline uses shorthand like 'Yields Lower After Fed Minutes'). Describe the actual curve shape and intraday sequence accurately.\n"
             "- NO ADVISORY FILLER: Do NOT include CIO implications, portfolio impact, investment advice, or any Allocator Takeaway.\n"
             "- EXACT GROUNDING & CITATIONS: Preserve EVERY exact number, ticker, and date from the input; never invent figures or cite FT/Bloomberg/Reuters. Cite sources ONLY via exact [SRCn] tokens from the input (e.g., '([SRC1])'); NEVER output raw URLs or markdown links.\n"
             "- Return STRICT JSON ONLY: {\"bullets\":[{\"asset\":\"EXEC SUMMARY\",\"tone\":\"sky\",\"items\":[...]}, ...]} with all 6 sections.\n\n"
