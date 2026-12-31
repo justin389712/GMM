@@ -901,6 +901,7 @@ def fetch_specialist_desk_rss():
                     continue
             seen = set()
             items = []
+            from email.utils import parsedate_to_datetime as _spec_pdt
             for item in root.findall(".//item"):
                 title = (item.findtext("title") or "").strip()
                 src_el = item.find("source")
@@ -915,18 +916,27 @@ def fetch_specialist_desk_rss():
                 link = (item.findtext("link") or "").strip()
                 if link and not link.startswith(("http://", "https://")):
                     link = ""
+                pub_s = (item.findtext("pubDate") or "").strip()
+                dt_lbl, ts_v = "", 0.0
+                if pub_s:
+                    try:
+                        _dto = _spec_pdt(pub_s)
+                        dt_lbl = _dto.strftime("%b %d")
+                        ts_v = _dto.timestamp()
+                    except Exception:
+                        pass
                 rank = 0 if any(p.lower() in src.lower() for p in preferred_outlets) else 1
-                items.append((rank, clean_title, src, link))
-            items.sort(key=lambda x: x[0])
+                items.append((rank, -ts_v, clean_title, src, link, dt_lbl, ts_v))
+            items.sort(key=lambda x: (x[0], x[1]))
             # For PRIVATE, diversify across PE, Private Credit, and VC/Growth Equity
             if cat == "PRIVATE" and len(items) >= 2:
-                pe_it = next((x for x in items if re.search(r"private equity|\bPE\b|buyout|fundraising|exit", x[1], re.I)), None)
-                pc_it = next((x for x in items if re.search(r"private credit|direct lending|BDC|private debt|ABF", x[1], re.I) and x != pe_it), None)
-                vc_it = next((x for x in items if re.search(r"venture capital|\bVC\b|growth equity|startup|series [a-f]|IPO|Sequoia|Andreessen|a16z|AI funding", x[1], re.I) and x not in (pe_it, pc_it)), None)
+                pe_it = next((x for x in items if re.search(r"private equity|\bPE\b|buyout|fundraising|exit", x[2], re.I)), None)
+                pc_it = next((x for x in items if re.search(r"private credit|direct lending|BDC|private debt|ABF", x[2], re.I) and x != pe_it), None)
+                vc_it = next((x for x in items if re.search(r"venture capital|\bVC\b|growth equity|startup|series [a-f]|IPO|Sequoia|Andreessen|a16z|AI funding", x[2], re.I) and x not in (pe_it, pc_it)), None)
                 picked_priv = [x for x in [pe_it, pc_it, vc_it] if x]
                 ordered = picked_priv + [x for x in items if x not in picked_priv]
                 items = ordered
-            out[cat] = [{"title": t, "source": s, "url": u} for _, t, s, u in items[:4]]
+            out[cat] = [{"title": t, "source": s, "url": u, "date": d, "ts": tv} for _, _, t, s, u, d, tv in items[:4]]
         except Exception:
             out[cat] = []
     return out
@@ -980,35 +990,76 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
         regime = "MIXED / ROTATION"
 
     # 1. Headline News: 5 Briefing-Aligned Categories (MARKETS, MACRO, POLICY, CORP, ALTS)
-    #    Prioritizes user's 4 paid outlets (WSJ, MarketWatch, Barron's, Washington Post) + free Yahoo Finance / CNBC / AP.
+    #    Combines direct real-time RSS (WSJ, MarketWatch, CNBC Economy/Top) + 24h breaking FOMC/macro query + paid-outlet GNews.
     #    Strictly excludes paywalled FT, Bloomberg, Reuters, and non-English / WallStreetCN.
     feeds = [
+        # Direct official Dow Jones RSS feeds (real-time, direct wsj.com / marketwatch.com URLs, no login needed for RSS)
         ("WSJ", "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain", "MARKETS"),
-        ("GNews", "https://news.google.com/rss/search?q=(site:wsj.com+OR+site:marketwatch.com+OR+site:barrons.com)+(stocks+OR+Treasury+OR+yields+OR+oil+OR+gold+OR+dollar)+when:3d&hl=en-US&gl=US&ceid=US:en", "MARKETS"),
-        ("GNews", "https://news.google.com/rss/search?q=(site:wsj.com+OR+site:marketwatch.com+OR+site:barrons.com+OR+site:washingtonpost.com)+(Fed+OR+FOMC+OR+CPI+OR+PCE+OR+GDP+OR+inflation+OR+payrolls)+when:5d&hl=en-US&gl=US&ceid=US:en", "MACRO"),
-        ("GNews", "https://news.google.com/rss/search?q=(site:wsj.com+OR+site:washingtonpost.com+OR+site:barrons.com+OR+site:marketwatch.com)+(tariff+OR+Trump+OR+Bessent+OR+Congress+OR+hearing+OR+sanctions+OR+fiscal)+when:5d&hl=en-US&gl=US&ceid=US:en", "POLICY"),
-        ("GNews", "https://news.google.com/rss/search?q=(site:wsj.com+OR+site:barrons.com+OR+site:marketwatch.com)+(Nvidia+OR+Apple+OR+Microsoft+OR+Amazon+OR+Meta+OR+Tesla+OR+JPMorgan+OR+Goldman+OR+earnings+OR+AI)+when:5d&hl=en-US&gl=US&ceid=US:en", "CORP"),
-        ("GNews", "https://news.google.com/rss/search?q=(site:wsj.com+OR+site:barrons.com+OR+site:marketwatch.com)+(%22private+equity%22+OR+%22private+credit%22+OR+%22hedge+fund%22+OR+Blackstone+OR+Apollo+OR+KKR+OR+Citadel)+when:7d&hl=en-US&gl=US&ceid=US:en", "ALTS"),
-        ("GNews", "https://news.google.com/rss/search?q=(site:finance.yahoo.com+OR+site:cnbc.com)+(Fed+OR+Treasury+OR+stocks+OR+inflation+OR+earnings+OR+oil)+when:3d&hl=en-US&gl=US&ceid=US:en", None),
+        ("WSJ", "https://feeds.content.dowjones.io/public/rss/socialeconomyfeed", "MACRO"),
+        ("WSJ", "https://feeds.content.dowjones.io/public/rss/socialpoliticsfeed", "POLICY"),
+        ("WSJ", "https://feeds.content.dowjones.io/public/rss/RSSWorldNews", None),
+        ("WSJ", "https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness", "CORP"),
+        ("WSJ", "https://feeds.content.dowjones.io/public/rss/RSSWSJD", "CORP"),
+        ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", None),
+        # Direct CNBC real-time Economy & Top News RSS
+        ("CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258", "MACRO"),
+        ("CNBC", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114", None),
+        # Barron's discontinued official RSS in 2019; dedicated 24h site:barrons.com GNews feed is the cleanest live bridge
+        ("GNews", "https://news.google.com/rss/search?q=when:24h+site:barrons.com&hl=en-US&gl=US&ceid=US:en", "MARKETS"),
+        # Caixin Global (English) via dedicated site:caixinglobal.com RSS bridge (official Caixin RSS is blog-only)
+        ("GNews", "https://news.google.com/rss/search?q=when:3d+site:caixinglobal.com+(China+OR+PBOC+OR+economy+OR+markets+OR+tariff+OR+stimulus+OR+yuan+OR+bond+OR+AI+OR+bank)&hl=en-US&gl=US&ceid=US:en", "MACRO"),
+        # Chinese paid/institutional feeds explicitly requested by user: Caixin (财新网) & WallstreetCN (华尔街见闻)
+        ("GNews", "https://news.google.com/rss/search?q=when:3d+site:caixin.com+(%E5%A4%AE%E8%A1%8C+OR+%E7%BE%8E%E8%81%94%E5%82%A8+OR+%E5%AE%8F%E8%A7%82+OR+%E8%82%A1%E5%B8%82+OR+%E5%80%BA%E5%B8%82+OR+%E6%B1%87%E7%8E%87+OR+%E5%85%B3%E7%A8%8E+OR+%E9%80%9A%E8%83%80+OR+AI+OR+%E7%A7%81%E5%8B%9F+OR+%E5%9F%BA%E9%87%91)&hl=zh-CN&gl=CN&ceid=CN:zh-Hans", "MACRO"),
+        ("GNews", "https://news.google.com/rss/search?q=when:2d+site:wallstreetcn.com+(%E7%BE%8E%E8%81%94%E5%82%A8+OR+%E5%A4%AE%E8%A1%8C+OR+%E7%BE%8E%E8%82%A1+OR+%E7%BE%8E%E5%80%BA+OR+%E9%BB%84%E9%87%91+OR+%E5%8E%9F%E6%B2%B9+OR+%E5%85%B3%E7%A8%8E+OR+%E9%80%9A%E8%83%80+OR+AI+OR+A%E8%82%A1+OR+%E6%B8%AF%E8%82%A1)&hl=zh-CN&gl=CN&ceid=CN:zh-Hans", "MARKETS"),
+        # 24h breaking central-bank & macro query + targeted ALTS / Washington Post / Yahoo coverage
+        ("GNews", "https://news.google.com/rss/search?q=(site:wsj.com+OR+site:marketwatch.com+OR+site:barrons.com+OR+site:cnbc.com+OR+site:finance.yahoo.com)+(%22Federal+Reserve%22+OR+%22Fed+minutes%22+OR+FOMC+OR+Powell+OR+CPI+OR+PCE+OR+payrolls+OR+%22rate+cut%22+OR+%22rate+hike%22)+when:1d&hl=en-US&gl=US&ceid=US:en", "MACRO"),
+        ("GNews", "https://news.google.com/rss/search?q=(site:wsj.com+OR+site:barrons.com+OR+site:marketwatch.com)+(%22private+equity%22+OR+%22private+credit%22+OR+%22hedge+fund%22+OR+%22venture+capital%22+OR+Blackstone+OR+Apollo+OR+KKR+OR+Ares+OR+Citadel)+when:10d&hl=en-US&gl=US&ceid=US:en", "ALTS"),
+        ("GNews", "https://news.google.com/rss/search?q=(site:washingtonpost.com+OR+site:finance.yahoo.com)+(Fed+OR+FOMC+OR+minutes+OR+tariff+OR+Trump+OR+Treasury+OR+inflation+OR+earnings)+when:2d&hl=en-US&gl=US&ceid=US:en", None),
     ]
-    tier1_outlets = {"Wall Street Journal", "The Wall Street Journal", "WSJ", "MarketWatch", "Barron's", "Barrons", "Washington Post", "The Washington Post"}
-    tier2_outlets = {"Yahoo Finance", "CNBC", "AP News", "Associated Press"}
-    trusted_outlets = tier1_outlets | tier2_outlets
-    fluff_kw = re.compile(r"\b(wedding|dating|horoscope|celebrity|recipe|movie|box office|nfl|nba|soccer|lottery|gift guide|picking game|quiz|year that was|best stocks to buy)\b", re.I)
+    def _normalize_outlet(sp):
+        s = (sp or "").strip()
+        sl = s.lower()
+        if any(k in sl for k in ("wall street journal", "wsj")):
+            return ("WSJ", 1)
+        if "marketwatch" in sl:
+            return ("MarketWatch", 1)
+        if "barron" in sl:
+            return ("Barron's", 1)
+        if "washington post" in sl:
+            return ("Washington Post", 1)
+        if "caixinglobal" in sl or "caixin global" in sl:
+            return ("Caixin Global", 1)
+        if "财新" in s or "caixin" in sl:
+            return ("财新网", 1)
+        if "华尔街见闻" in s or "wallstreetcn" in sl:
+            return ("华尔街见闻", 1)
+        if "cnbc" in sl:
+            return ("CNBC", 2)
+        if "yahoo finance" in sl or sl == "yahoo":
+            return ("Yahoo Finance", 2)
+        if sl in ("ap", "ap news", "associated press") or "associated press" in sl:
+            return ("AP", 2)
+        return (None, 0)
+
+    fluff_kw = re.compile(r"\b(wedding|dating|horoscope|celebrity|recipe|movie|box office|nfl|nba|soccer|lottery|gift guide|picking game|quiz|year that was|best stocks to buy|retire|social security|mortgage rates today)\b", re.I)
     bellwether_kw = re.compile(r"\b(nvidia|apple|microsoft|amazon|alphabet|google|meta|tesla|oracle|tsmc|broadcom|micron|amd|intel|jpmorgan|goldman|morgan stanley|bofa|fedex|nike|walmart|exxon|chevron|berkshire|jensen huang|jamie dimon|tim cook|sam altman|elon musk)\b", re.I)
-    high_impact_kw = re.compile(r"\b(fed|fomc|warsh|williams|waller|ecb|lagarde|boj|ueda|pboc|boe|cpi|pce|gdp|payroll|inflation|tariff|trump|bessent|hearing|oil|treasury|credit|yield|dollar|nvidia|earnings|private equity|private credit|hedge fund)\b", re.I)
+    tier0_macro_kw = re.compile(r"(?:\b(fomc|fed minutes|federal reserve|meeting minutes|powell|warsh|rate decision|rate cut|rate hike|cpi|pce|nonfarm|payrolls|jobs report|gdp|ecb|boj|pboc)\b|美联储|纪要|议息|降息|加息|鲍威尔|央行|人行|欧央行|日央行|非农|通胀|PMI)", re.I)
+    high_impact_kw = re.compile(r"(?:\b(fed|fomc|minutes|federal reserve|warsh|williams|waller|ecb|lagarde|boj|ueda|pboc|boe|cpi|pce|gdp|payroll|inflation|tariff|trump|bessent|hearing|oil|treasury|credit|yield|dollar|nvidia|earnings|private equity|private credit|hedge fund)\b|美联储|央行|美股|美债|国债|黄金|原油|汇率|人民币|关税|通胀|英伟达|财报|私募|对冲基金)", re.I)
     now_ts = _dt.now().timestamp()
 
     def classify_bucket(t, hint=None):
-        if re.search(r"\b(private equity|private credit|hedge fund|alternative|blackstone|apollo|kkr|carlyle|ares|blue owl|citadel|millennium|bcred|buyout|venture capital|wall street capital)\b", t, re.I):
+        if re.search(r"(?:\b(private equity|private credit|hedge fund|alternative|blackstone|apollo|kkr|carlyle|ares|blue owl|citadel|millennium|bcred|buyout|venture capital|direct lending|multi-strategy)\b|私募|对冲基金|私募股权|私募信贷|创投|风投|量化|黑石|阿波罗)", t, re.I):
             return ("ALTS", "purple")
-        if re.search(r"\b(hearing|testif|trump|bessent|lutnick|tariff|trade war|white house|congress|senate|house democrats|treasury secretary|sanction|stimulus|fiscal|antitrust)\b", t, re.I):
-            return ("POLICY", "amber")
-        if re.search(r"\b(fed|federal reserve|fomc|minutes|cpi|pce|inflation|gdp|payroll|jobs|unemployment|claims|retail sales|pmi|ism|economy|recession|rate hike|rate cut|ecb|boj|pboc)\b", t, re.I):
+        # Tier-0 central bank / macro releases take precedence over POLICY (e.g. Fed Minutes mentioning tariffs/Trump)
+        if tier0_macro_kw.search(t):
             return ("MACRO", "rose")
-        if re.search(r"\b(earnings|quarterly|revenue|eps|guidance|profit|ceo|jensen huang|jamie dimon|tim cook|sam altman|elon musk|nvidia|oracle|micron|tsmc|apple|microsoft|amazon|meta|tesla|broadcom|jpmorgan|goldman|chevron)\b", t, re.I):
+        if re.search(r"(?:\b(hearing|testif|trump|bessent|lutnick|tariff|trade war|white house|congress|senate|house democrats|treasury secretary|sanction|stimulus|fiscal|antitrust)\b|关税|特朗普|白宫|财政|刺激|监管|制裁|国务院|发改委|证监会|政治局)", t, re.I):
+            return ("POLICY", "amber")
+        if re.search(r"(?:\b(fed|inflation|jobs|unemployment|claims|retail sales|pmi|ism|economy|recession|central bank)\b|宏观|就业|失业|零售|经济|衰退)", t, re.I):
+            return ("MACRO", "rose")
+        if re.search(r"(?:\b(earnings|quarterly|revenue|eps|guidance|profit|ceo|jensen huang|jamie dimon|tim cook|sam altman|elon musk|nvidia|oracle|micron|tsmc|apple|microsoft|amazon|meta|tesla|broadcom|jpmorgan|goldman|chevron)\b|财报|业绩|营收|英伟达|苹果|微软|亚马逊|特斯拉|阿里|腾讯|字节|华为|芯片)", t, re.I):
             return ("CORP", "emerald")
-        if re.search(r"\b(stock market|stocks|s&p 500|dow|nasdaq|treasury yield|bond|oil|crude|natural-gas|natural gas|gold|copper|dollar|yen|euro|death cross|rally|slip)\b", t, re.I):
+        if re.search(r"(?:\b(stock market|stocks|s&p 500|dow|nasdaq|treasury yield|bond|oil|crude|natural-gas|natural gas|gold|copper|dollar|yen|euro|death cross|rally|slip)\b|美股|A股|港股|股市|美债|国债|收益率|黄金|原油|汇率|人民币|美元|日元|大宗商品)", t, re.I):
             return ("MARKETS", "sky")
         tone_map = {"MARKETS": "sky", "MACRO": "rose", "POLICY": "amber", "CORP": "emerald", "ALTS": "purple"}
         if hint in tone_map:
@@ -1022,42 +1073,43 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
     def _fetch_rss(feed_tuple):
         src, url, hint = feed_tuple
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=req_hdrs), timeout=8) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=req_hdrs), timeout=10) as r:
                 return (src, hint, _ET.fromstring(r.read()))
         except Exception:
             return (src, hint, None)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, len(feeds) or 4)) as _rss_ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(feeds) or 4)) as _rss_ex:
         _rss_results = list(_rss_ex.map(_fetch_rss, feeds))
 
     for src, hint, root in _rss_results:
         if root is None:
             continue
         try:
-            for it in root.findall(".//item")[:14]:
+            for it in root.findall(".//item")[:20]:
                 title = _html.unescape((it.findtext("title") or "").strip())
                 link = (it.findtext("link") or "").strip()
                 pub = (it.findtext("pubDate") or "").strip()
                 if not title or fluff_kw.search(title):
                     continue
-                if re.search(r"[\u4e00-\u9fff]", title):
-                    continue
                 d_src = src
-                raw_outlet = src
-                if src == "GNews" and " - " in title:
-                    t_part, s_part = title.rsplit(" - ", 1)
-                    sp = s_part.strip()
-                    if sp not in trusted_outlets:
+                tier = 1 if src in ("WSJ", "MarketWatch", "Barron's", "Washington Post", "Caixin Global", "财新网", "华尔街见闻") else 2
+                if src == "GNews":
+                    src_el = it.find("source")
+                    sp = (src_el.text or "").strip() if src_el is not None else ""
+                    if " - " in title:
+                        t_part, s_part = title.rsplit(" - ", 1)
+                        if not sp:
+                            sp = s_part.strip()
+                        title = t_part.strip()
+                    norm_src, tier = _normalize_outlet(sp)
+                    if not norm_src:
                         continue
-                    title = t_part.strip()
-                    raw_outlet = sp
-                    d_src = (sp.replace("The Wall Street Journal", "WSJ")
-                               .replace("Wall Street Journal", "WSJ")
-                               .replace("Associated Press", "AP")
-                               .replace("The Washington Post", "Washington Post"))
+                    d_src = norm_src
+                # Allow Chinese headlines strictly from verified 财新网 / 华尔街见闻 sources
+                if re.search(r"[\u4e00-\u9fff]", title) and d_src not in ("财新网", "华尔街见闻"):
+                    continue
                 if (d_src in ("FT", "Financial Times", "Bloomberg", "Reuters")
-                        or raw_outlet in ("FT", "Financial Times", "Bloomberg", "Reuters")
-                        or any(bad in (link or "").lower() for bad in ("ft.com", "bloomberg.com", "reuters.com", "wallstreetcn.com"))):
+                        or any(bad in (link or "").lower() for bad in ("ft.com", "bloomberg.com", "reuters.com"))):
                     continue
                 ts = 0
                 dt_label = ""
@@ -1067,7 +1119,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
                         dto = _pdt(pub)
                         ts = dto.timestamp()
                         age_hours = max(0.0, (now_ts - ts) / 3600.0)
-                        if age_hours > 8 * 24:
+                        if age_hours > 10 * 24:
                             continue
                         dt_label = dto.strftime("%b %d")
                     except Exception:
@@ -1079,17 +1131,21 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
                 tag, tone = classify_bucket(title, hint)
 
                 score = 0.0
-                if age_hours <= 24:
+                if age_hours <= 8:
+                    score += 5.5
+                elif age_hours <= 24:
                     score += 4.0
                 elif age_hours <= 48:
-                    score += 3.0
+                    score += 2.8
                 elif age_hours <= 96:
-                    score += 2.0
+                    score += 1.8
                 else:
-                    score += 1.0
-                score += 2.5 if raw_outlet in tier1_outlets else 1.0
-                if high_impact_kw.search(title):
-                    score += 2.0
+                    score += 0.8
+                score += 2.5 if tier == 1 else 1.2
+                if tier0_macro_kw.search(title):
+                    score += 3.0
+                elif high_impact_kw.search(title):
+                    score += 1.8
                 if tag == "CORP":
                     score += 1.8 if bellwether_kw.search(title) else -2.0
 
@@ -1101,29 +1157,65 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
         except Exception:
             pass
 
-    buckets = ("MARKETS", "MACRO", "POLICY", "CORP", "ALTS")
+    # Merge specialist HF & PRIVATE (PE/VC/PC) RSS into Headline News under ALTS (low-frequency institutional home)
+    _spec_rss = fetch_specialist_desk_rss()
+    for _alt_cat in ("HF", "PRIVATE"):
+        for _ax in _spec_rss.get(_alt_cat, [])[:3]:
+            _at = (_ax.get("title") or "").strip()
+            if not _at:
+                continue
+            _anorm = re.sub(r"[^\w]+", "", _at.lower())[:40]
+            if _anorm in seen:
+                continue
+            seen.add(_anorm)
+            _ats = float(_ax.get("ts") or 0.0)
+            _aage = max(0.0, (now_ts - _ats) / 3600.0) if _ats else 96.0
+            _ascore = (4.0 if _aage <= 48 else 3.2) + (1.5 if _ax.get("source") in ("WSJ", "Barron's", "MarketWatch") else 0.8)
+            all_candidates.append({
+                "tag": "ALTS", "tone": "purple", "title": _at,
+                "source": _ax.get("source", "Alts"), "date": _ax.get("date", ""),
+                "url": _ax.get("url", ""), "_ts": _ats, "_score": _ascore
+            })
+
+    buckets = ("MACRO", "MARKETS", "POLICY", "CORP", "ALTS")
     picked = []
     used_norms = set()
     bucket_counts = {b: 0 for b in buckets}
 
+    # Guarantee top items per bucket (up to 2 for MACRO & ALTS so breaking Fed/CPI and HF/Private alts both surface)
     for b in buckets:
-        b_items = [x for x in all_candidates if x["tag"] == b and x["_score"] >= 4.0]
+        quota = 2 if b in ("MACRO", "ALTS") else 1
+        b_items = [x for x in all_candidates if x["tag"] == b and x["_score"] >= 3.5]
         b_items.sort(key=lambda x: (x["_score"], x["_ts"]), reverse=True)
-        if b_items:
-            top = b_items[0]
-            norm = re.sub(r"[^a-z0-9]+", "", top["title"].lower())[:36]
+        for cand in b_items:
+            if bucket_counts[b] >= quota:
+                break
+            norm = re.sub(r"[^\w]+", "", cand["title"].lower())[:36]
+            if norm in used_norms:
+                continue
             used_norms.add(norm)
             bucket_counts[b] += 1
-            picked.append(top)
+            picked.append(cand)
+
+    # Guarantee at least 1 top story each from 财新网 & 华尔街见闻 when available
+    for cn_src in ("财新网", "华尔街见闻"):
+        cn_items = [x for x in all_candidates if x.get("source") == cn_src]
+        cn_items.sort(key=lambda x: (x["_score"], x["_ts"]), reverse=True)
+        for cand in cn_items[:1]:
+            norm = re.sub(r"[^\w]+", "", cand["title"].lower())[:36]
+            if norm not in used_norms:
+                used_norms.add(norm)
+                bucket_counts[cand["tag"]] = bucket_counts.get(cand["tag"], 0) + 1
+                picked.append(cand)
 
     all_candidates.sort(key=lambda x: (x["_score"], x["_ts"]), reverse=True)
     for item in all_candidates:
-        if len(picked) >= 10:
+        if len(picked) >= 14:
             break
-        norm = re.sub(r"[^a-z0-9]+", "", item["title"].lower())[:36]
+        norm = re.sub(r"[^\w]+", "", item["title"].lower())[:36]
         if norm in used_norms or item["_score"] < 3.5:
             continue
-        if bucket_counts.get(item["tag"], 0) >= 4:
+        if bucket_counts.get(item["tag"], 0) >= 5:
             continue
         used_norms.add(norm)
         bucket_counts[item["tag"]] = bucket_counts.get(item["tag"], 0) + 1
@@ -1340,57 +1432,67 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
         pk_s = f"{float(str(pk).replace('%','')):.2f}%" if pk is not None else "—"
         fw_txt = f" CME FedWatch prices {m0.get('modalProb', 0):.0f}% odds of {m0.get('modalMove', '')} at the {m0.get('label', '')} FOMC meeting (implied peak {pk_s} in {fw_data.get('peakLabel', '')})."
 
-    # Pull top live headlines by bucket for concrete narrative hooks
-    def _md_src(src_name, url):
+    # Deterministic short-token source registry so LLMs NEVER touch or mangle long Google News URLs
+    src_registry = {}
+    url_to_tok = {}
+
+    def _reg_src(src_name, url):
         label = (src_name or "Source").strip()
         u = (url or "").strip()
-        if u and u.startswith(("http://", "https://")):
-            return f"[{label} ↗]({u})"
-        return label
+        if not (u and u.startswith(("http://", "https://")) and not re.search(r"\s", u)):
+            return label
+        if u in url_to_tok:
+            return f"[{url_to_tok[u]}]"
+        tok = f"SRC{len(src_registry) + 1}"
+        src_registry[tok] = (label, u)
+        url_to_tok[u] = tok
+        return f"[{tok}]"
+
+    def _hydrate_src_tokens(text):
+        s = str(text or "")
+        # Strip any raw URLs accidentally echoed by an LLM before hydrating verified tokens
+        s = re.sub(r"\(\s*https?://[^\s)]+\s*\)", "", s)
+        s = re.sub(r"https?://[^\s)<>\"]+", "", s)
+        def _rep(m):
+            tok = m.group(1)
+            if tok in src_registry:
+                lbl, u = src_registry[tok]
+                return f"[{lbl} ↗]({u})"
+            return ""
+        s = re.sub(r"\[(SRC\d+)\]", _rep, s)
+        # Clean up any empty parentheses or double spaces left behind
+        s = re.sub(r"\(\s*\)", "", s)
+        s = re.sub(r"\s{2,}", " ", s).strip()
+        return s
 
     def _top_hl(tags):
-        for d in picked_clean:
-            if d.get("tag") in tags and d.get("title"):
-                return f"\"{d['title']}\" ({_md_src(d.get('source', ''), d.get('url', ''))})"
+        # Prioritize MACRO over POLICY when both are requested
+        for t_pref in tags:
+            for d in picked_clean:
+                if d.get("tag") == t_pref and d.get("title"):
+                    return f"\"{d['title']}\" ({_reg_src(d.get('source', ''), d.get('url', ''))})"
         return ""
 
     hl_macro = _top_hl(("MACRO", "POLICY"))
     hl_mkt = _top_hl(("MARKETS", "CORP"))
-    hl_alts = _top_hl(("ALTS",))
 
     # Next high-impact ECO event
     next_ev = next((e for e in events_clean if e.get("imp", 0) >= 3), events_clean[0] if events_clean else None)
     next_ev_txt = f" Near-term focus centers on {next_ev['ctry']} {next_ev['title']} ({next_ev['dateBadge']} {next_ev['time']} HKT)." if next_ev else ""
 
-    # 8 Institutional Pillars (rewritten live every 4x/day run)
-    _spec_rss = fetch_specialist_desk_rss()
+    # 6 High-Frequency Institutional Pillars (Plan A: HF & Private consolidated under Headline News ALTS)
     def _fmt_spec(cat, limit=2):
         arr = _spec_rss.get(cat, [])[:limit]
-        return "; ".join([f'"{x["title"]}" ({_md_src(x["source"], x.get("url", ""))})' for x in arr])
+        return "; ".join([f'"{x["title"]}" ({_reg_src(x["source"], x.get("url", ""))})' for x in arr])
 
-    _hf_news = _fmt_spec("HF", 3)
-    _priv_news = _fmt_spec("PRIVATE", 3)
     _flow_news = _fmt_spec("FLOWS", 2)
-
-    _hf_text = (
-        f"Hedge fund industry pulse: {_hf_news}."
-        if _hf_news else
-        "Hedge fund industry performance, flows, and multi-strategy / macro positioning remain in focus amid elevated cross-asset dispersion."
-    )
-
-    _private_text = (
-        f"[PE / VC / PC] {_priv_news}. "
-        if _priv_news else
-        "[PE / VC / PC] Private equity, VC/growth equity, and direct lending activity remain selective. "
-    ) + f"Listed private credit & CLO proxies: BIZD {fpct(bizd_1d)} ({fpct(bizd_ytd)} YTD), JBBB {fpct(jbbb_1d)}, JAAA {fpct(jaaa_1d)}."
-
     _flows_text = (
         f"ETF & mutual fund flows: {_flow_news}. "
         if _flow_news else
         "ETF & mutual fund flows remain selective across equity and fixed-income sleeves. "
     ) + f"Curated ETF tape breadth: {adv_pct}% advancing ({adv_cnt} up / {dec_cnt} down; leader {top_etf}, laggard {bot_etf}; HYG {fpct(hyg_1d)} vs. LQD {fpct(lqd_1d)})."
 
-    bullets_8 = [
+    bullets_6 = [
         {
             "asset": "MACRO",
             "tone": "rose",
@@ -1417,16 +1519,6 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
             "text": f"DXY sits at {fnum(dxy_p, 2)} ({fpct(dxy_1d)}) with EUR/USD {fnum(eur_p, 4)} ({fpct(eur_1d)}), USD/JPY {fnum(jpy_p, 2)} ({fpct(jpy_1d)}), and USD/CNH {fnum(cnh_p, 4)} ({fpct(cnh_1d)}). Commodities: Gold {fnum(gold_p, 1, '$')} ({fpct(gold_1d)}, {fpct(gold_1w)} 1W), Silver {fnum(slv_p, 2, '$')} ({fpct(slv_1d)}), Copper {fnum(cop_p, 2, '$')} ({fpct(cop_1d)}); WTI {fnum(wti_p, 2, '$')} ({fpct(wti_1d)}, {fpct(wti_1w)} 1W), Brent {fnum(brt_p, 2, '$')} ({fpct(brt_1d)}), NatGas {fnum(ng_p, 2, '$')} ({fpct(ng_1d)})."
         },
         {
-            "asset": "HF",
-            "tone": "purple",
-            "text": _hf_text
-        },
-        {
-            "asset": "PRIVATE",
-            "tone": "emerald",
-            "text": _private_text
-        },
-        {
             "asset": "FLOWS",
             "tone": "amber",
             "text": _flows_text
@@ -1442,7 +1534,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
     _ev_tail = f" ahead of {next_ev['ctry']} {next_ev['title']} ({next_ev['dateBadge']})." if next_ev else "."
     takeaway_txt = (
         f"{y10_stance} while credit spreads sit at IG {ig.get('val', '—')} / HY {hy.get('val', '—')}. "
-        f"Maintain diversified regional exposure across US ({lead_sec} leading) and ex-US equities alongside uncorrelated hedge fund and private credit sleeves"
+        f"Maintain diversified regional exposure across US ({lead_sec} leading) and ex-US equities alongside uncorrelated alternatives"
         + _ev_tail
     )
 
@@ -1455,23 +1547,19 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
         prompt_payload = {
             "asOf": hkt_stamp,
             "regime": regime,
-            "pillars_draft": bullets_8,
+            "pillars_draft": bullets_6,
             "takeaway_draft": takeaway_txt,
-            "headlines": [f"[{d['tag']}] {d['title']} ({_md_src(d.get('source', ''), d.get('url', ''))})" for d in picked_clean[:8]],
-            "specialist_headlines": {
-                "HF": [f"{x['title']} ({_md_src(x['source'], x.get('url', ''))})" for x in _spec_rss.get("HF", [])],
-                "PRIVATE": [f"{x['title']} ({_md_src(x['source'], x.get('url', ''))})" for x in _spec_rss.get("PRIVATE", [])],
-                "FLOWS": [f"{x['title']} ({_md_src(x['source'], x.get('url', ''))})" for x in _spec_rss.get("FLOWS", [])],
-            },
+            "headlines": [f"[{d['tag']}] {d['title']} ({_reg_src(d.get('source', ''), d.get('url', ''))})" for d in picked_clean[:10] if d.get("tag") != "ALTS"],
+            "flow_headlines": [f"{x['title']} ({_reg_src(x['source'], x.get('url', ''))})" for x in _spec_rss.get("FLOWS", [])],
         }
         ai_prompt = (
-            "You are an institutional multi-asset CIO desk strategist. Rewrite the 8 Market Notes pillars "
-            "(MACRO, RATES, US EQ, EX-US, FX/CMD, HF, PRIVATE, FLOWS) and Allocator Takeaway below into crisp, "
-            "high-signal English institutional prose (1-2 tight sentences each). Strict scope rules: "
-            "HF = Hedge Fund industry performance, flows, strategy dispersion & positioning ONLY (use specialist_headlines.HF; do NOT cite factor ETFs such as MTUM, USMV, HGER, or VIX); "
-            "PRIVATE = Private Equity (deals, exits, fundraising, secondaries), Venture Capital & Growth Equity (funding rounds, valuations, IPOs), & Private Credit (direct lending, ABF, BDCs; use specialist_headlines.PRIVATE, do NOT discuss REITs/XLRE); "
-            "FLOWS = ETF & Mutual Fund industry inflows/outflows and positioning (use specialist_headlines.FLOWS, do NOT treat Bitcoin price as fund flows). "
-            "Preserve EVERY exact number, ticker, date, and markdown source link like [Source ↗](https://...) verbatim from the draft/headlines; never invent figures or URLs, and never cite FT. "
+            "You are an institutional multi-asset CIO desk strategist. Rewrite the 6 high-frequency Market Notes pillars "
+            "(MACRO, RATES, US EQ, EX-US, FX/CMD, FLOWS) and Allocator Takeaway below into crisp, "
+            "high-signal English institutional prose (1-2 tight sentences each). Strict rules: "
+            "1) Highlight major breaking macro/central-bank catalysts (e.g., FOMC minutes, rate decisions, CPI/PCE, jobs) prominently in MACRO when present in headlines. "
+            "2) FLOWS = ETF & Mutual Fund industry inflows/outflows and ETF tape breadth ONLY (use flow_headlines; do NOT treat Bitcoin price as fund flows). "
+            "3) Preserve EVERY exact number, ticker, and date verbatim from the draft/headlines; never invent figures or cite FT. "
+            "4) Source citations: use ONLY the exact short placeholder tags like [SRC1], [SRC2] from the input (e.g. '([SRC1])'). NEVER output raw http/https URLs or markdown [label](url) links. "
             "Return strict JSON only: {\"bullets\":[{\"asset\":...,\"tone\":...,\"text\":...}],\"takeaway\":...}.\n\n"
             + json.dumps(prompt_payload, ensure_ascii=False)
         )
@@ -1482,7 +1570,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
                 ds_body = json.dumps({
                     "model": "deepseek-chat",
                     "messages": [
-                        {"role": "system", "content": "You are an institutional multi-asset CIO desk strategist. Output strict JSON only."},
+                        {"role": "system", "content": "You are an institutional multi-asset CIO desk strategist. Output strict JSON only. Use ONLY [SRCn] citation tags, never raw URLs."},
                         {"role": "user", "content": ai_prompt},
                     ],
                     "temperature": 0.25,
@@ -1498,8 +1586,8 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
                     ds_resp = json.loads(dr.read().decode("utf-8"))
                 raw_txt = ds_resp["choices"][0]["message"]["content"]
                 parsed_ds = json.loads(raw_txt)
-                if isinstance(parsed_ds.get("bullets"), list) and len(parsed_ds["bullets"]) == 8 and parsed_ds.get("takeaway"):
-                    bullets_8 = parsed_ds["bullets"]
+                if isinstance(parsed_ds.get("bullets"), list) and len(parsed_ds["bullets"]) == 6 and parsed_ds.get("takeaway"):
+                    bullets_6 = parsed_ds["bullets"]
                     takeaway_txt = parsed_ds["takeaway"]
                     quick_source = f"Auto-Refreshed (4x/Day DeepSeek Desk Note) · Yahoo + FRED + Paid RSS · {hkt_stamp}"
                     ai_applied = True
@@ -1517,17 +1605,22 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
                     g_resp = json.loads(gr.read().decode("utf-8"))
                 raw_txt = g_resp["candidates"][0]["content"]["parts"][0]["text"]
                 parsed_g = json.loads(raw_txt)
-                if isinstance(parsed_g.get("bullets"), list) and len(parsed_g["bullets"]) == 8 and parsed_g.get("takeaway"):
-                    bullets_8 = parsed_g["bullets"]
+                if isinstance(parsed_g.get("bullets"), list) and len(parsed_g["bullets"]) == 6 and parsed_g.get("takeaway"):
+                    bullets_6 = parsed_g["bullets"]
                     takeaway_txt = parsed_g["takeaway"]
                     quick_source = f"Auto-Refreshed (4x/Day Gemini Desk Note) · Yahoo + FRED + Paid RSS · {hkt_stamp}"
             except Exception as _gem_err:
                 print(f"[WARN] Gemini polish skipped: {_gem_err}")
 
+    # Deterministically hydrate [SRCn] tokens back into exact verified [Label ↗](url) markdown links
+    for _b in bullets_6:
+        _b["text"] = _hydrate_src_tokens(_b.get("text", ""))
+    takeaway_txt = _hydrate_src_tokens(takeaway_txt)
+
     quick_commentary = [{
         "title": "",
         "body": "",
-        "bullets": bullets_8,
+        "bullets": bullets_6,
         "takeaway": takeaway_txt,
     }]
 
@@ -1537,7 +1630,7 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
         "quickCommentary": quick_commentary,
         "quickSource": quick_source,
         "dynamics": picked_clean,
-        "dynamicsSource": "Paid Whitelist (WSJ · MarketWatch · Barron's · Washington Post) + Yahoo Finance / CNBC / AP · No FT/Bloomberg/Reuters",
+        "dynamicsSource": "Direct RSS (WSJ · MarketWatch · CNBC) + Paid/CN Sources (Barron's · Caixin / 财新网 · 华尔街见闻 · WashPost) + Yahoo/AP · No FT/Bloomberg/Reuters",
         "events": events_clean,
         "eventsSource": "Bloomberg ECO Format (HKT) · Live FairEconomy Macro Data + Curated CB/Auction/Earnings",
     }
