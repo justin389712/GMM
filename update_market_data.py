@@ -272,8 +272,8 @@ def _match_approved_newsletter_publisher(from_hdr: str, subject: str):
     return None
 
 
-def _fetch_gmail_newsletters(max_hours=48, max_emails=18, max_chars_per_email=2200, max_total_chars=18000):
-    """Read-only IMAP pull of past 24-48h WSJ/Barron's/MarketWatch/WashPost/Axios newsletters from GMM-Feed label.
+def _fetch_gmail_newsletters(max_hours=24, max_emails=18, max_chars_per_email=2200, max_total_chars=18000):
+    """Read-only IMAP pull of past 24h WSJ/Barron's/MarketWatch/WashPost/Axios newsletters from GMM-Feed label.
     Never marks messages read, never persists raw email text to disk/JSON, gracefully returns [] if unconfigured."""
     user = os.environ.get("GMAIL_USER", "").strip()
     pw = os.environ.get("GMAIL_APP_PASSWORD", "").strip()
