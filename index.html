@@ -625,7 +625,7 @@
 
     const INTERVALS = ["LIVE", "WTD", "1W", "MTD", "1M", "3M", "6M", "YTD", "1Y"];
     // Optional: paste your deployed Cloudflare Worker URL here (or set it once in-app via localStorage)
-    const DEFAULT_LIVE_WORKER_URL = "[https://gmm-live.justin389712.workers.dev](https://gmm-live.justin389712.workers.dev)";
+    const DEFAULT_LIVE_WORKER_URL = "https://gmm-live.justin389712.workers.dev";
     const LIVE_YIELD_MAP = { US3M: "^IRX", US5Y: "^FVX", US10Y: "^TNX", US30Y: "^TYX" };
 
     /* __FRED_DATA_START__ */
@@ -5006,7 +5006,7 @@ const cols = [
       syncMobileTabs();
 
       _seedLivePerf(state.data);
-      // Auto hot-load decoupled live_snapshot.json on startup (skipped for local file:// offline fallback)
+      // Auto hot-load decoupled live_snapshot.json on startup, then auto-pull live RSS & quotes from Worker
       if (window.location.protocol && window.location.protocol.startsWith("http")) {
         fetch(`./live_snapshot.json?_ts=${Date.now()}`, { cache: "no-store" })
           .then(r => (r.ok ? r.json() : null))
@@ -5015,7 +5015,13 @@ const cols = [
               _applyRefreshedBundle(snap.payload, snap.fred, snap.commentary, snap.fedwatch);
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            if (_getLiveWorkerUrl()) {
+              fetchLiveNewsFromWorker();
+              fetchLiveQuotesFromWorker({ quiet: true });
+            }
+          });
       }
 
       // Lightweight tap-only sparkline tooltip (no touchmove layout thrashing during scrolling)
