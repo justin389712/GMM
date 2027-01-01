@@ -1571,7 +1571,16 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
         picked.append(item)
 
     picked.sort(key=lambda x: (x["_ts"], x["_score"]), reverse=True)
-    picked_clean = [{k: v for k, v in x.items() if not k.startswith("_")} for x in picked]
+    picked_clean = []
+    for x in picked:
+        row = {k: v for k, v in x.items() if not k.startswith("_")}
+        _d = (x.get("_desc") or "").strip()
+        if _d and _d.lower() != (row.get("title") or "").strip().lower():
+            row["summary"] = _d[:220]
+        else:
+            row["summary"] = ""
+        row["ts"] = int(x.get("_ts") or 0)
+        picked_clean.append(row)
     if len(picked_clean) < 4 and prior and prior.get("dynamics"):
         picked_clean = prior["dynamics"]
 
@@ -1900,62 +1909,22 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
     ig_vs_tsy = f" ({fpct(lqd_1d - ief_1d)} vs. IEF)" if (lqd_1d is not None and ief_1d is not None) else ""
     hy_vs_tsy = f" ({fpct(hyg_1d - ief_1d)} vs. IEF)" if (hyg_1d is not None and ief_1d is not None) else ""
 
-    bullets_6 = [
-        {
-            "asset": "EXEC SUMMARY",
-            "tone": "sky",
-            "items": [
-                f"**Cross-Asset Tone ({regime}):** S&P 500 {fpct(spx_1d)} ({fnum(spx_p, 1)}), US 10Y {fnum(us10_p, 2, '', '%')} ({fbp(us10_1d)}), DXY {fnum(dxy_p, 2)} ({fpct(dxy_1d)}), {gold_short}, VIX {fnum(vix_p, 2)}.",
-                f"**Rates & Credit:** Treasury ETFs SHY {fpct(shy_1d)}, IEF {fpct(ief_1d)}, TLT {fpct(tlt_1d)}; credit proxies LQD {fpct(lqd_1d)}{ig_vs_tsy} and HYG {fpct(hyg_1d)}{hy_vs_tsy}.",
-                (f"**Key Catalyst:** {hl_macro}." if hl_macro else f"**US Leadership:** {style_txt}; {lead_sec} leads while {lag_sec} lags."),
-            ]
-        },
-        {
-            "asset": "MACRO & POLICY",
-            "tone": "rose",
-            "items": [x for x in [
-                f"**Key Development:** {hl_macro}." if hl_macro else "",
-                f"**Policy Pricing & Calendar:** {fw_txt.strip()}{next_ev_txt}".strip(),
-            ] if x]
-        },
-        {
-            "asset": "RATES & CREDITS",
-            "tone": "sky",
-            "items": [
-                f"**Rates:** US 2Y {fnum(us2_p, 2, '', '%')} ({fbp(us2_1d)}), 5Y {fnum(us5_p, 2, '', '%')} ({fbp(us5_1d)}), 10Y {fnum(us10_p, 2, '', '%')} ({fbp(us10_1d)}), 30Y {fnum(us30_p, 2, '', '%')} ({fbp(us30_1d)}) with 2s10s at {s210_txt}; DE 10Y Bund {fnum(de10_p, 2, '', '%')} ({fbp(de10_1d)}). Treasury ETFs: SHY {fpct(shy_1d)}, IEF {fpct(ief_1d)}, TLT {fpct(tlt_1d)}.",
-                f"**Credits:** LQD {fpct(lqd_1d)}{ig_vs_tsy} and HYG {fpct(hyg_1d)}{hy_vs_tsy} vs. Treasuries (IEF {fpct(ief_1d)}, TLT {fpct(tlt_1d)}); sector proxies: BKLN {fpct(bkln_1d)}, JAAA {fpct(jaaa_1d)}, MBB {fpct(mbb_1d)}, EMB {fpct(emb_1d)}, PFF {fpct(pff_1d)}."
-            ]
-        },
-        {
-            "asset": "EQUITIES",
-            "tone": "emerald",
-            "items": [
-                f"**US:** S&P 500 {fpct(spx_1d)} ({fpct(spx_ytd)} YTD), Nasdaq 100 {fpct(ndx_1d)} ({fpct(ndx_ytd)} YTD), Dow {fpct(dji_1d)}, Russell 2000 {fpct(rut_1d)}; {style_txt}; {lead_sec} leads while {lag_sec} lags.{(' Catalyst: ' + hl_mkt + '.') if hl_mkt else ''}",
-                f"**Europe & Asia:** STOXX 600 {fpct(stoxx_1d)}, FTSE 100 {fpct(ftse_1d)}, Nikkei 225 {fpct(n225_1d)}, Hang Seng {fpct(hsi_1d)}, CSI 300 (ASHR {fpct(ashr_1d)}), MSCI China (MCHI {fpct(mchi_1d)}), India (INDA {fpct(inda_1d)})."
-            ]
-        },
-        {
-            "asset": "GOLD & CMD",
-            "tone": "amber",
-            "items": [
-                f"**Gold & FX:** {gold_label} alongside DXY {fnum(dxy_p, 2)} ({fpct(dxy_1d)}, EUR/USD {fnum(eur_p, 4)}, USD/JPY {fnum(jpy_p, 2)}, USD/CNH {fnum(cnh_p, 4)}).",
-                f"**Energy & Metals:** WTI {fnum(wti_p, 2, '$')} ({fpct(wti_1d)}, {fpct(wti_1w)} 1W), Brent {fnum(brt_p, 2, '$')} ({fpct(brt_1d)}), NatGas {fnum(ng_p, 2, '$')} ({fpct(ng_1d)}); {slv_label}, {cop_label}."
-            ]
-        },
-        {
-            "asset": "FUND FLOWS",
-            "tone": "amber",
-            "items": [
-                (_flow_news + ".") if _flow_news else "ETF and mutual fund flows remain selective across equity and fixed-income sleeves.",
-                f"**ETF Tape Breadth:** {adv_pct}% advancing ({adv_cnt} up / {dec_cnt} down; leader {top_etf}, laggard {bot_etf})."
-            ]
-        },
+    # Streamlined News Architecture:
+    # 1) EXECUTIVE SUMMARY (3-5 crisp CIO bullets synthesizing past-24h newsletters + RSS + live market/intraday guardrails)
+    # 2) LIVE NEWS & NEWSLETTERS FEED (unified RSS-style stream with NEWSLETTER cards + categorized RSS items)
+    # 3) UPCOMING KEY EVENTS (unchanged 6-col Bloomberg ECO calendar)
+    exec_bullets = [
+        f"**Cross-Asset Tone ({regime}):** S&P 500 {fpct(spx_1d)} ({fnum(spx_p, 1)}), US 10Y {fnum(us10_p, 2, '', '%')} ({fbp(us10_1d)}), DXY {fnum(dxy_p, 2)} ({fpct(dxy_1d)}), {gold_short}, and VIX {fnum(vix_p, 2)}.",
+        f"**Rates & Credit Tape:** Treasury ETFs SHY {fpct(shy_1d)}, IEF {fpct(ief_1d)}, TLT {fpct(tlt_1d)}; credit proxies LQD {fpct(lqd_1d)}{ig_vs_tsy} and HYG {fpct(hyg_1d)}{hy_vs_tsy} (BKLN {fpct(bkln_1d)}, JAAA {fpct(jaaa_1d)}, EMB {fpct(emb_1d)}).",
+        f"**Macro & Policy Focus:** {(hl_macro + '. ') if hl_macro else ''}{fw_txt.strip()}{next_ev_txt}".strip(),
+        f"**Global Equities & Flows:** US {style_txt} ({lead_sec} leads, {lag_sec} lags); ex-US STOXX 600 {fpct(stoxx_1d)}, Nikkei {fpct(n225_1d)}, Hang Seng {fpct(hsi_1d)}.{(' Flows: ' + _flow_news + '.') if _flow_news else ''}",
     ]
+    exec_bullets = [b for b in exec_bullets if b]
 
-    takeaway_txt = ""
     quick_source = f"Updated 4x/Day (07:30·12:30·17:00·22:30 HKT) · Latest: {hkt_stamp} · Yahoo + All Headline RSS"
+    newsletter_cards = []
+    gmail_newsletters = []
 
-    # Optional AI narrative synthesis: DeepSeek API primary (HK-accessible), Gemini fallback, rule-based fallback
     ds_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if ds_key or gem_key:
@@ -1966,6 +1935,23 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
             spx_profile = _f_spx.result()
             tnx_profile = _f_tnx.result()
             gmail_newsletters = _f_gm.result()
+
+        # Rule-based fallback newsletter cards (distilled 2-sentence excerpt only; raw email never saved)
+        for _gm in gmail_newsletters[:8]:
+            _sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", _gm.get("body", "")) if len(s.strip()) >= 35][:2]
+            _summ = " ".join(_sents)[:260].strip()
+            if _summ:
+                newsletter_cards.append({
+                    "tag": "NEWSLETTER",
+                    "tone": "teal",
+                    "title": _gm.get("subject", "Daily Briefing"),
+                    "summary": _summ,
+                    "source": _gm.get("publisher", "Newsletter"),
+                    "date": _gm.get("received", ""),
+                    "url": "",
+                    "ts": int(now_ts),
+                })
+
         free_targets = [
             x for x in picked
             if x.get("tag") in ("MARKETS", "MACRO", "POLICY")
@@ -1987,131 +1973,99 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
 
         hl_for_llm = []
         for x in picked:
-            if x.get("tag") in ("HF", "PRIVATE"):
-                continue
             tok = _reg_src(x.get("source", ""), x.get("url", ""))
             line = f"[{x['tag']}] {x['title']} ({tok})"
             if x.get("_desc"):
                 line += f" — {x['_desc']}"
             hl_for_llm.append(line)
 
-        # Feed clean structured market data (NOT pre-written telegraphic draft) so DeepSeek writes real CIO prose
         structured_data = {
             "asOf_HKT": hkt_stamp,
             "regime": regime,
             "spx_intraday_profile": spx_profile,
             "us10y_intraday_profile": tnx_profile,
-            "us_equities": {
-                "SP500": f"{fnum(spx_p, 2)} ({fpct(spx_1d)}, {fpct(spx_ytd)} YTD)",
-                "Nasdaq100": f"{fnum(ndx_p, 2)} ({fpct(ndx_1d)}, {fpct(ndx_ytd)} YTD)",
-                "Dow": f"{fnum(dji_p, 2)} ({fpct(dji_1d)})",
-                "Russell2000": f"{fnum(rut_p, 2)} ({fpct(rut_1d)})",
-                "VIX": fnum(vix_p, 2),
-                "style": style_txt,
-                "sector_leader": lead_sec,
-                "sector_laggard": lag_sec,
-            },
-            "exus_equities": {
-                "STOXX600": fpct(stoxx_1d), "FTSE100": fpct(ftse_1d),
-                "Nikkei225": fpct(n225_1d), "HangSeng": fpct(hsi_1d),
-                "CSI300_ASHR": fpct(ashr_1d), "MSCI_China_MCHI": fpct(mchi_1d),
-                "India_INDA": fpct(inda_1d),
-            },
-            "rates": {
+            "market_snapshot": {
+                "SP500": f"{fnum(spx_p, 2)} ({fpct(spx_1d)})",
+                "Nasdaq100": f"{fnum(ndx_p, 2)} ({fpct(ndx_1d)})",
                 "US2Y": f"{fnum(us2_p, 2, '', '%')} ({fbp(us2_1d)})",
-                "US5Y": f"{fnum(us5_p, 2, '', '%')} ({fbp(us5_1d)})",
                 "US10Y": f"{fnum(us10_p, 2, '', '%')} ({fbp(us10_1d)})",
                 "US30Y": f"{fnum(us30_p, 2, '', '%')} ({fbp(us30_1d)})",
-                "2s10s": s210_txt,
-                "DE10Y_Bund": f"{fnum(de10_p, 2, '', '%')} ({fbp(de10_1d)})",
-                "duration_ETFs": {"SHY_1_3Y": fpct(shy_1d), "IEF_7_10Y": fpct(ief_1d), "TLT_20Y_plus": fpct(tlt_1d)},
-            },
-            "credits_etfs": {
-                "IG_LQD": f"{fpct(lqd_1d)}{ig_vs_tsy}",
-                "HY_HYG": f"{fpct(hyg_1d)}{hy_vs_tsy}",
-                "SeniorLoan_BKLN": fpct(bkln_1d),
-                "AAA_CLO_JAAA": fpct(jaaa_1d),
-                "AgencyMBS_MBB": fpct(mbb_1d),
-                "EM_USD_EMB": fpct(emb_1d),
-                "Preferred_PFF": fpct(pff_1d),
-            },
-            "fx_commodities": {
+                "Treasury_ETFs": f"SHY {fpct(shy_1d)}, IEF {fpct(ief_1d)}, TLT {fpct(tlt_1d)}",
+                "Credit_ETFs": f"LQD {fpct(lqd_1d)}{ig_vs_tsy}, HYG {fpct(hyg_1d)}{hy_vs_tsy}, BKLN {fpct(bkln_1d)}, JAAA {fpct(jaaa_1d)}, EMB {fpct(emb_1d)}",
                 "DXY": f"{fnum(dxy_p, 2)} ({fpct(dxy_1d)})",
-                "EURUSD": f"{fnum(eur_p, 4)} ({fpct(eur_1d)})",
-                "USDJPY": f"{fnum(jpy_p, 2)} ({fpct(jpy_1d)})",
-                "USDCNH": f"{fnum(cnh_p, 4)} ({fpct(cnh_1d)})",
                 "Gold": gold_label,
-                "Silver": slv_label,
-                "Copper": cop_label,
-                "WTI": f"{fnum(wti_p, 2, '$')} ({fpct(wti_1d)}, {fpct(wti_1w)} 1W)",
-                "Brent": f"{fnum(brt_p, 2, '$')} ({fpct(brt_1d)})",
-                "NatGas": f"{fnum(ng_p, 2, '$')} ({fpct(ng_1d)})",
+                "WTI": f"{fnum(wti_p, 2, '$')} ({fpct(wti_1d)})",
+                "VIX": fnum(vix_p, 2),
+                "ExUS": f"STOXX600 {fpct(stoxx_1d)}, Nikkei {fpct(n225_1d)}, HangSeng {fpct(hsi_1d)}",
             },
             "fedwatch": fw_txt.strip(),
             "next_upcoming_event": next_ev_txt.strip(),
-            "etf_breadth": f"{adv_pct}% advancing ({adv_cnt} up / {dec_cnt} down; leader {top_etf}, laggard {bot_etf})",
             "headlines": hl_for_llm,
             "free_market_wrap_excerpts": free_excerpts,
             "flow_headlines": [f"{x['title']} ({_reg_src(x['source'], x.get('url', ''))})" for x in _spec_rss.get("FLOWS", [])],
             "gmail_newsletters": gmail_newsletters,
         }
+
         ai_prompt = (
-            "You are a senior institutional Multi-Asset CIO briefing editor writing a compact, high-signal 2-minute Morning Tear-Sheet in crisp English. "
-            "Synthesize the live market data, `gmail_newsletters` (full-text WSJ, Barron's, MarketWatch, WashPost, Axios emails when provided), RSS headlines, and free market wrap excerpts into EXACTLY 6 sections, where each section has `asset`, `tone`, and `items` (an array of ultra-crisp bullets):\n"
-            "1) `EXEC SUMMARY` (tone `sky`): 3 to 5 bullets covering the day's most important cross-asset moves, policy/macro regime shifts, geopolitical/tariff risks, and market drivers. Distinguish facts from market pricing.\n"
-            "2) `MACRO & POLICY` (tone `rose`): 2 to 3 bullets covering ONLY material catalysts from the past 24-48 hours (major central banks, inflation/labor data, geopolitics & trade policy) plus FedWatch pricing and next upcoming event. Omit stale or minor central bank filler.\n"
-            "3) `RATES & CREDITS` (tone `sky`): EXACTLY 2 bullets:\n"
-            "   - `**Rates:**` Summarize US Treasury curve moves (2Y/5Y/10Y/30Y, 2s10s), DE 10Y Bund, and Treasury duration ETFs (`SHY`, `IEF`, `TLT`), integrating verified drivers from newsletters/media (never lagged FRED commentary).\n"
-            "   - `**Credits:**` Explain `LQD` (IG) and `HYG` (HY) performance relative to Treasuries (`IEF`/`TLT`) and briefly contrast sector/asset credit proxies (`BKLN`, `JAAA`, `MBB`, `EMB`, `PFF`). Do NOT include lagged OAS or fund flows here.\n"
-            "4) `EQUITIES` (tone `emerald`): EXACTLY 2 bullets:\n"
-            "   - `**US:**` S&P 500, Nasdaq 100, Dow, Russell 2000, Growth vs. Value rotation, leading/lagging sectors, and grounded catalysts.\n"
-            "   - `**Europe & Asia:**` STOXX 600, FTSE 100, Nikkei 225, Hang Seng, China (`ASHR`/`MCHI`), India (`INDA`), and notable regional drivers.\n"
-            "5) `GOLD & CMD` (tone `amber`): EXACTLY 2 bullets:\n"
-            "   - `**Gold & FX:**` Gold move alongside DXY and major FX pairs (EUR/USD, USD/JPY, USD/CNH) with fresh drivers only (NO stale quarterly/midyear gold statistics).\n"
-            "   - `**Energy & Metals:**` WTI, Brent, NatGas, Silver, Copper moves and fresh drivers.\n"
-            "6) `FUND FLOWS` (tone `amber`): 1 to 2 bullets covering equity & fixed-income ETF/mutual fund flows from `flow_headlines` and `gmail_newsletters` (note as-of dates for weekly/monthly figures) plus curated ETF tape breadth.\n\n"
-            "STYLE, DEDUPLICATION & PRECISION RULES:\n"
-            "- BULLET FORMAT: Start every bullet with a punchy **2–4 word bold anchor** (e.g., `**10Y UST Near 5.06%:**`, `**FOMC Hawkish Tilt:**`, `**Rates:**`, `**Credits:**`), followed by 1–2 tight sentences with exact figures, tickers, bps/% moves, and verified catalysts. Zero prose padding, zero filler.\n"
-            "- DEDUPLICATE ACROSS SOURCES: Merge overlapping coverage across WSJ, Barron's, MarketWatch, WashPost, and Axios into a SINGLE bullet with multi-source attribution (e.g., `[WSJ · Barron's]` for newsletter-only facts, or `[SRCn]` for RSS links). Strictly EXCLUDE health, wellness, lifestyle, entertainment, sports, weather/culture, personal-finance advice columns, and ads.\n"
-            "- CAUSAL, TIMELINE & CURVE DISCIPLINE: Check BOTH `spx_intraday_profile` AND `us10y_intraday_profile` plus the full US curve (2Y/5Y/10Y/30Y) before linking any equity or bond move to a news event. NEVER write 'retreated after X', 'fell on X', or 'Treasury yields were lower after X' if the intraday profile shows the move happened before the release or was <2bp after 14:00 ET, OR if 30Y moved higher while 2Y/10Y dipped. Describe the true intraday sequence and curve shape accurately.\n"
-            "- NO ADVISORY FILLER: Do NOT include CIO implications, portfolio impact, investment advice, or any Allocator Takeaway.\n"
-            "- EXACT GROUNDING: Preserve EVERY exact number, ticker, and date from the input; never invent figures or cite FT/Bloomberg/Reuters. NEVER output raw http/https URLs or markdown links.\n"
-            "- Return STRICT JSON ONLY: {\"bullets\":[{\"asset\":\"EXEC SUMMARY\",\"tone\":\"sky\",\"items\":[...]}, ...]} with all 6 sections.\n\n"
+            "You are a senior institutional Multi-Asset CIO briefing editor. Based on the past-24h `gmail_newsletters` (WSJ, Barron's, MarketWatch, WashPost, Axios when present), RSS `headlines`, `free_market_wrap_excerpts`, and `market_snapshot`, output a crisp JSON object with TWO keys:\n"
+            "1) `summary_bullets`: Array of 3 to 5 ultra-crisp Executive Summary bullets (1-2 tight sentences each) synthesizing the most important cross-asset moves, macro/central-bank shifts, geopolitical/tariff catalysts, rates/credit action, and fund flows.\n"
+            "   - Start every bullet with a punchy **2–4 word bold anchor** (e.g., `**Hawkish Fed Minutes:**`, `**Rates & Credit:**`, `**Equities & Rotation:**`, `**Energy & Metals:**`).\n"
+            "   - Deduplicate overlapping stories across publishers into a single bullet with multi-source attribution (e.g. `[WSJ · Barron's]` for newsletter facts, or `[SRCn]` for RSS links).\n"
+            "2) `newsletter_digests`: If `gmail_newsletters` is non-empty, return up to 6 concise institutional digest cards (deduplicating redundant newsletters; strictly EXCLUDE health, wellness, lifestyle, sports, recipes, personal-finance advice, and ads). Each object: `{\"publisher\":\"WSJ\",\"title\":\"...\",\"summary\":\"2 concise sentences of key market/macro facts (no raw copy-paste)\",\"date\":\"...\"}`. If `gmail_newsletters` is empty, return `[]`.\n\n"
+            "STRICT RULES:\n"
+            "- CAUSAL, TIMELINE & CURVE DISCIPLINE: Check BOTH `spx_intraday_profile` AND `us10y_intraday_profile` plus US 2Y/10Y/30Y before linking any price move to a news event. NEVER write 'retreated after X' or 'Treasury yields were lower after X' if the move occurred before the release or was <2bp after 14:00 ET, or if 30Y moved higher while 2Y/10Y dipped.\n"
+            "- NO ADVISORY FILLER: Zero CIO implications, zero portfolio advice, zero Allocator Takeaway.\n"
+            "- EXACT GROUNDING: Preserve exact numbers/tickers/dates from inputs; never invent figures or cite FT/Bloomberg/Reuters; NEVER output raw URLs or markdown links.\n"
+            "- Return STRICT JSON ONLY: {\"summary_bullets\":[...], \"newsletter_digests\":[...]}.\n\n"
             + json.dumps(structured_data, ensure_ascii=False)
         )
+
+        def _apply_ai_result(parsed_obj, engine_name):
+            nonlocal exec_bullets, newsletter_cards, quick_source
+            sb = parsed_obj.get("summary_bullets")
+            if not isinstance(sb, list) or not (2 <= len(sb) <= 6):
+                return False
+            clean_sb = [str(x).strip() for x in sb if str(x).strip()]
+            if not clean_sb:
+                return False
+            exec_bullets = clean_sb
+            nd = parsed_obj.get("newsletter_digests")
+            if isinstance(nd, list) and nd:
+                ai_cards = []
+                for idx_c, c_obj in enumerate(nd[:6]):
+                    if not isinstance(c_obj, dict) or not c_obj.get("title") or not c_obj.get("summary"):
+                        continue
+                    ai_cards.append({
+                        "tag": "NEWSLETTER",
+                        "tone": "teal",
+                        "title": str(c_obj["title"]).strip()[:160],
+                        "summary": str(c_obj["summary"]).strip()[:320],
+                        "source": str(c_obj.get("publisher") or "Newsletter").strip(),
+                        "date": str(c_obj.get("date") or "").strip(),
+                        "url": "",
+                        "ts": int(now_ts) - idx_c,
+                    })
+                if ai_cards:
+                    newsletter_cards = ai_cards
+            quick_source = (
+                f"Updated 4x/Day (07:30·12:30·17:00·22:30 HKT) · Latest: {hkt_stamp} · {engine_name} Executive Summary ("
+                + (f"Gmail {len(gmail_newsletters)} Newsletters + " if gmail_newsletters else "")
+                + "RSS + Intraday Guard)"
+            )
+            return True
+
         ai_applied = False
-
-        def _accept_ai_bullets(parsed_obj):
-            b_list = parsed_obj.get("bullets")
-            if not isinstance(b_list, list) or len(b_list) != 6:
-                return None
-            out_b = []
-            for item in b_list:
-                if not isinstance(item, dict) or not item.get("asset"):
-                    return None
-                its = item.get("items")
-                if isinstance(its, list) and its:
-                    clean_its = [str(x).strip() for x in its if str(x).strip()]
-                    if not clean_its:
-                        return None
-                    out_b.append({"asset": str(item["asset"]), "tone": str(item.get("tone") or "sky"), "items": clean_its})
-                elif item.get("text"):
-                    out_b.append({"asset": str(item["asset"]), "tone": str(item.get("tone") or "sky"), "items": [str(item["text"]).strip()]})
-                else:
-                    return None
-            return out_b
-
         if ds_key:
             try:
                 ds_url = "https://api.deepseek.com/chat/completions"
                 ds_body = json.dumps({
                     "model": "deepseek-chat",
                     "messages": [
-                        {"role": "system", "content": "You are a senior institutional multi-asset desk strategist. Output strict JSON only with 6 sections using `items` arrays. Write fluent analytical prose, never telegraphic ticker dumps. Strictly respect intraday timelines and never invent post-hoc causality. Use ONLY [SRCn] citation tags, never raw URLs."},
+                        {"role": "system", "content": "You are a senior institutional Multi-Asset CIO briefing editor. Output strict JSON only with `summary_bullets` and `newsletter_digests`. Respect intraday timelines strictly. Use ONLY [SRCn] or [Publisher] attribution, never raw URLs."},
                         {"role": "user", "content": ai_prompt},
                     ],
-                    "temperature": 0.3,
-                    "max_tokens": 2200,
+                    "temperature": 0.25,
+                    "max_tokens": 1800,
                     "response_format": {"type": "json_object"},
                 }).encode("utf-8")
                 ds_req = urllib.request.Request(
@@ -2122,55 +2076,47 @@ def build_commentary_data(payload, fred_out, prior=None, fw_data=None):
                 )
                 with urllib.request.urlopen(ds_req, timeout=45) as dr:
                     ds_resp = json.loads(dr.read().decode("utf-8"))
-                raw_txt = ds_resp["choices"][0]["message"]["content"]
-                parsed_ds = json.loads(raw_txt)
-                accepted = _accept_ai_bullets(parsed_ds)
-                if accepted:
-                    bullets_6 = accepted
-                    quick_source = f"Updated 4x/Day (07:30·12:30·17:00·22:30 HKT) · Latest: {hkt_stamp} · DeepSeek Desk Note (" + (f"Gmail {len(gmail_newsletters)} Newsletters + " if gmail_newsletters else "") + "RSS + Intraday Guard)"
-                    ai_applied = True
+                parsed_ds = json.loads(ds_resp["choices"][0]["message"]["content"])
+                ai_applied = _apply_ai_result(parsed_ds, "DeepSeek")
             except Exception as _ds_err:
-                print(f"[WARN] DeepSeek polish skipped: {_ds_err}")
+                print(f"[WARN] DeepSeek summary skipped: {_ds_err}")
         if (not ai_applied) and gem_key:
             try:
                 g_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={urllib.parse.quote(gem_key)}"
                 g_body = json.dumps({
                     "contents": [{"parts": [{"text": ai_prompt}]}],
-                    "generationConfig": {"responseMimeType": "application/json", "temperature": 0.3},
+                    "generationConfig": {"responseMimeType": "application/json", "temperature": 0.25},
                 }).encode("utf-8")
                 g_req = urllib.request.Request(g_url, data=g_body, headers={"Content-Type": "application/json"}, method="POST")
                 with urllib.request.urlopen(g_req, timeout=30) as gr:
                     g_resp = json.loads(gr.read().decode("utf-8"))
-                raw_txt = g_resp["candidates"][0]["content"]["parts"][0]["text"]
-                parsed_g = json.loads(raw_txt)
-                accepted = _accept_ai_bullets(parsed_g)
-                if accepted:
-                    bullets_6 = accepted
-                    quick_source = f"Updated 4x/Day (07:30·12:30·17:00·22:30 HKT) · Latest: {hkt_stamp} · Gemini Desk Note (All Headline RSS + Intraday Guard)"
+                parsed_g = json.loads(g_resp["candidates"][0]["content"]["parts"][0]["text"])
+                _apply_ai_result(parsed_g, "Gemini")
             except Exception as _gem_err:
-                print(f"[WARN] Gemini polish skipped: {_gem_err}")
+                print(f"[WARN] Gemini summary skipped: {_gem_err}")
 
-    # Deterministically hydrate [SRCn] tokens back into exact verified [Label ↗](url) markdown links
-    for _b in bullets_6:
-        if isinstance(_b.get("items"), list):
-            _b["items"] = [_hydrate_src_tokens(x) for x in _b["items"]]
-            _b["text"] = " ".join(_b["items"])
-        else:
-            _b["text"] = _hydrate_src_tokens(_b.get("text", ""))
-
+    exec_bullets = [_hydrate_src_tokens(x) for x in exec_bullets]
     quick_commentary = [{
         "title": "",
         "body": "",
-        "bullets": bullets_6,
+        "bullets": [{
+            "asset": "EXECUTIVE SUMMARY",
+            "tone": "sky",
+            "items": exec_bullets,
+            "text": " ".join(exec_bullets),
+        }],
         "takeaway": "",
     }]
+
+    # Merge distilled Newsletter cards into the unified Live News & Newsletters feed (newest first)
+    unified_feed = newsletter_cards + picked_clean
 
     return {
         "updatedAt": hkt_stamp,
         "regimeBadge": regime,
         "quickCommentary": quick_commentary,
         "quickSource": quick_source,
-        "dynamics": picked_clean,
+        "dynamics": unified_feed,
         "dynamicsSource": "Direct RSS (WSJ · MarketWatch · CNBC) + Paid/CN Sources (Barron's · Caixin / 财新网 · 华尔街见闻 · WashPost) + Yahoo/AP · No FT/Bloomberg/Reuters",
         "events": events_clean,
         "eventsSource": "Bloomberg ECO Format (HKT) · Live FairEconomy Macro Data + Curated CB/Auction/Earnings",
