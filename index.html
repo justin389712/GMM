@@ -728,7 +728,7 @@
         syms: [
           "^GSPC","^NDX","^IXIC","^DJI","^RUT","^SOX",
           "^STOXX","^STOXX50E","^FTSE","^GDAXI","^FCHI","^SSMI","^IBEX","FTSEMIB.MI",
-          "^N225","^HSI","^HSCE","HSTECH.HK","000300.SS","000001.SS","399006.SZ",
+          "^N225","^HSI","^HSCE","3033.HK","510300.SS","000001.SS","159915.SZ",
           "^KS11","^TWII","^NSEI","^AXJO","^STI","^GSPTSE","^BVSP","^MXX"
         ]
       },
@@ -738,7 +738,7 @@
       },
       {
         bucket: "Rates & Bond Futures",
-        syms: ["US3M","US2Y","US5Y","US10Y","US30Y","DE10Y","ZT=F","ZF=F","ZN=F","ZB=F","ZQ=F","SR3=F","SGOV","SHY","IEF","TLT","SCHP"]
+        syms: ["US3M","US2Y","US5Y","US10Y","US30Y","DE10Y","ZT=F","ZF=F","ZN=F","ZB=F","ZQ=F","SGOV","SHY","IEF","TLT","SCHP"]
       },
       {
         bucket: "Credit",
@@ -752,7 +752,7 @@
         bucket: "FX & Digital",
         syms: [
           "DX-Y.NYB","EURUSD=X","USDJPY=X","GBPUSD=X","USDCHF=X","AUDUSD=X","USDCAD=X","NZDUSD=X",
-          "EURJPY=X","EURGBP=X","USDCNH=X","CNY=X","HKD=X","SGD=X","TWD=X","KRW=X","INR=X","MXN=X","BRL=X",
+          "EURJPY=X","EURGBP=X","CNY=X","HKD=X","SGD=X","TWD=X","KRW=X","INR=X","MXN=X","BRL=X",
           "6E=F","6J=F","6B=F","6A=F","6C=F","6S=F","BTC-USD","ETH-USD","SOL-USD"
         ]
       },
@@ -762,7 +762,7 @@
           "GC=F","SI=F","PL=F","PA=F",
           "CL=F","BZ=F","NG=F","RB=F","HO=F",
           "HG=F","ALI=F",
-          "ZC=F","ZW=F","ZS=F","KC=F","SB=F","CC=F","LE=F","HE=F"
+          "ZC=F","ZW=F","ZS=F","KC=F","SB=F","LE=F","HE=F"
         ]
       }
     ];
@@ -789,10 +789,10 @@
       "^N225": "Nikkei 225",
       "^HSI": "Hang Seng",
       "^HSCE": "HSCEI",
-      "HSTECH.HK": "HS Tech",
-      "000300.SS": "CSI 300",
+      "3033.HK": "HS Tech ETF",
+      "510300.SS": "CSI 300 ETF",
       "000001.SS": "Shanghai Comp",
-      "399006.SZ": "ChiNext",
+      "159915.SZ": "ChiNext ETF",
       "^KS11": "KOSPI",
       "^TWII": "TAIEX",
       "^NSEI": "Nifty 50",
@@ -1023,11 +1023,15 @@
         if (!raw) return cloneDefaultGlobalBuckets();
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed) || !parsed.length) return cloneDefaultGlobalBuckets();
+        const legacyMap = { "HSTECH.HK": "3033.HK", "000300.SS": "510300.SS", "399006.SZ": "159915.SZ" };
         const cleaned = parsed
           .filter(b => b && typeof b.bucket === "string" && b.bucket.trim() && Array.isArray(b.syms))
           .map(b => ({
             bucket: b.bucket.trim(),
-            syms: Array.from(new Set(b.syms.map(s => String(s || "").trim()).filter(Boolean)))
+            syms: Array.from(new Set(b.syms.map(s => {
+              const k = String(s || "").trim();
+              return legacyMap[k] || k;
+            }).filter(Boolean)))
           }));
         return cleaned.length ? cleaned : cloneDefaultGlobalBuckets();
       } catch (e) {
@@ -1234,6 +1238,9 @@
 
     const RATIONALE_MAP = {
       "^GSPC": "Primary US large-cap equity benchmark (S&P 500 Price Index).",
+      "3033.HK": "CSOP Hang Seng TECH Index ETF (HKEX); largest, most liquid HK-listed tracker for Hang Seng TECH with full 2Y daily & intraday history.",
+      "510300.SS": "Huatai-PineBridge CSI 300 ETF (SSE); largest onshore A-share CSI 300 tracker with full 2Y daily & intraday history.",
+      "159915.SZ": "E Fund ChiNext ETF (SZSE); largest onshore ChiNext growth-index tracker with full 2Y daily & intraday history.",
       "CNXT": "VanEck ChiNext ETF; US-listed proxy for China onshore growth, tech, and innovation (ChiNext) equities with full 2Y history.",
       "^IXIC": "Tech-heavy Nasdaq Composite benchmark tracking US growth sentiment.",
       "^VIX": "30-day implied S&P 500 volatility; <15 low vol, 15-20 normal, >20 elevated stress.",
