@@ -734,7 +734,7 @@
       },
       {
         bucket: "Equity Futures & Volatility",
-        syms: ["ES=F","NQ=F","YM=F","RTY=F","NKD=F","^VIX","^VXN","^VIX3M","^SKEW","^OVX","^GVZ"]
+        syms: ["ES=F","NQ=F","YM=F","RTY=F","NKD=F","^VIX"]
       },
       {
         bucket: "Rates & Bond Futures",
@@ -2240,9 +2240,9 @@
         <tr data-open-sym="${escapeHtml(item.symbol)}"${dragAttrs} class="theme-row cursor-pointer transition">
           <td class="px-3 py-2 font-bold theme-text mono sticky-col border-r theme-border whitespace-nowrap">${editControls}${escapeHtml(item.symbol)}${state.basis === "local" && item.ccy ? ` <span class="ml-1 px-1 py-0.2 rounded text-[9px] font-semibold bg-sky-500/15 c-info border border-sky-500/30">${escapeHtml(item.ccy)}</span>` : ""}</td>
           <td class="px-3 py-2 theme-text-sub whitespace-nowrap max-w-[220px] truncate" title="${escapeHtml(item.name)}">${escapeHtml(displayName)}</td>
-          <td class="px-3 py-2 theme-text-muted whitespace-nowrap">
+          ${isGlobal ? "" : `<td class="px-3 py-2 theme-text-muted whitespace-nowrap">
             <span class="px-1.5 py-0.5 rounded theme-subcard text-[11px]">${escapeHtml(item.subcat || item.group || "Custom")}</span>
-          </td>
+          </td>`}
           <td class="px-3 py-2 text-right font-semibold theme-text mono whitespace-nowrap">${fmtPrice(item)}</td>
           <td class="px-2 py-1.5 text-center whitespace-nowrap">${renderIntradaySvg(item)}</td>
           ${INTERVALS.map(h => {
@@ -2352,10 +2352,11 @@
       document.getElementById("tableTitle").textContent = cfg.title;
       document.getElementById("tableSubtitle").textContent = cfg.subtitle;
       renderGlobalHeaderControls();
+      const isGlobalTab = state.activeTab === "global_assets";
       const cols = [
         { key: "symbol", label: "Ticker", align: "text-left sticky-col" },
-        { key: "name", label: state.activeTab === "global_assets" ? "Name" : "Instrument", align: "text-left" },
-        { key: "subcat", label: "Category", align: "text-left" },
+        { key: "name", label: isGlobalTab ? "Name" : "Instrument", align: "text-left" },
+        ...(isGlobalTab ? [] : [{ key: "subcat", label: "Category", align: "text-left" }]),
         { key: "price", label: "Last", align: "text-right" },
         { key: "intraday", label: "Intraday", align: "text-center", nosort: true },
         ...INTERVALS.map(h => ({ key: h, label: h, align: "text-right", perf: true }))
