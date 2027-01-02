@@ -131,14 +131,16 @@
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     * { -webkit-tap-highlight-color: transparent; }
     body { overscroll-behavior-y: contain; }
+    .d-perf-col { width: 80px; min-width: 80px; max-width: 80px; padding-left: 8px; padding-right: 8px; box-sizing: border-box; }
     @media (max-width: 767px) {
       main { padding-bottom: calc(8.6rem + env(safe-area-inset-bottom, 0px)) !important; }
       #mobileTableWrap { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
       #mobileTableWrap table { table-layout: fixed; width: var(--m-table-w, 672px); min-width: var(--m-table-w, 672px); border-collapse: separate; border-spacing: 0; }
       #mobileTableWrap thead th { position: sticky; top: 0; z-index: 25; background-color: var(--bg-thead-solid); border-bottom: 1px solid var(--border-main); box-sizing: border-box; }
-      #mobileTableWrap thead th:first-child { position: sticky; left: 0; top: 0; z-index: 40 !important; width: var(--m-left-w, 132px); min-width: var(--m-left-w, 132px); max-width: var(--m-left-w, 132px); background-color: var(--bg-thead-solid) !important; box-shadow: 2px 0 6px -2px rgba(0,0,0,0.16); }
+      #mobileTableWrap thead th:first-child { position: sticky; left: 0; top: 0; z-index: 40 !important; width: var(--m-left-w, 132px); min-width: var(--m-left-w, 132px); max-width: var(--m-left-w, 132px); background-color: var(--bg-thead-solid) !important; box-shadow: 2px 0 6px -2px rgba(0,0,0,0.16); touch-action: pan-y; }
       #mobileTableWrap tbody td { position: relative; z-index: 1; box-sizing: border-box; }
-      #mobileTableWrap tbody td:first-child { position: sticky; left: 0; z-index: 15 !important; width: var(--m-left-w, 132px); min-width: var(--m-left-w, 132px); max-width: var(--m-left-w, 132px); background-color: var(--bg-card) !important; box-shadow: 2px 0 6px -2px rgba(0,0,0,0.12); }
+      #mobileTableWrap tbody td:first-child { position: sticky; left: 0; z-index: 15 !important; width: var(--m-left-w, 132px); min-width: var(--m-left-w, 132px); max-width: var(--m-left-w, 132px); background-color: var(--bg-card) !important; box-shadow: 2px 0 6px -2px rgba(0,0,0,0.12); touch-action: pan-y; }
+      #mobileTableWrap thead th:first-child *, #mobileTableWrap tbody td:first-child * { touch-action: pan-y; }
       #mobileTableWrap .m-perf-col { width: var(--m-perf-w, 60px); min-width: var(--m-perf-w, 60px); max-width: var(--m-perf-w, 60px); padding-left: 4px; padding-right: 4px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
       #mobileTableWrap tbody tr.theme-thead td { background-color: var(--bg-thead-solid); }
       #mobileTableWrap tbody tr.theme-thead td:first-child { z-index: 16 !important; background-color: var(--bg-thead-solid) !important; }
@@ -1225,11 +1227,11 @@
       "CNXT": "VanEck ChiNext ETF; US-listed proxy for China onshore growth, tech, and innovation (ChiNext) equities with full 2Y history.",
       "^IXIC": "Tech-heavy Nasdaq Composite benchmark tracking US growth sentiment.",
       "^VIX": "30-day implied S&P 500 volatility; <15 low vol, 15-20 normal, >20 elevated stress.",
-      "US3M": "3-Month US Treasury Par Yield (U.S. Department of the Treasury T+0 official curve); policy-rate anchor.",
+      "US3M": "3-Month US Treasury Bill Yield via Yahoo Finance (^IRX, CBOE 13-Week T-Bill Discount Yield Index); real-time policy-rate anchor.",
       "US2Y": "2-Year US Treasury Par Yield (U.S. Department of the Treasury T+0 official curve); front-end Fed policy proxy.",
-      "US5Y": "5-Year US Treasury Par Yield (U.S. Department of the Treasury T+0 official curve); belly credit benchmark.",
-      "US10Y": "10-Year US Treasury Par Yield (U.S. Department of the Treasury T+0 official curve); risk-free discount rate.",
-      "US30Y": "30-Year US Treasury Par Yield (U.S. Department of the Treasury T+0 official curve); long-end duration anchor.",
+      "US5Y": "5-Year US Treasury Yield via Yahoo Finance (^FVX, CBOE 5-Year Yield Index); real-time belly credit benchmark.",
+      "US10Y": "10-Year US Treasury Yield via Yahoo Finance (^TNX, CBOE 10-Year Yield Index); real-time risk-free discount rate.",
+      "US30Y": "30-Year US Treasury Yield via Yahoo Finance (^TYX, CBOE 30-Year Yield Index); real-time long-end duration anchor.",
       "BAMLC0A1CAAA": "ICE BofA US Corporate AAA Option-Adjusted Spread (FRED); highest-grade IG credit risk premium.",
       "BAMLC0A2CAA": "ICE BofA US Corporate AA Option-Adjusted Spread (FRED); high-grade IG corporate credit spread.",
       "BAMLC0A3CA": "ICE BofA US Corporate Single-A Option-Adjusted Spread (FRED); core IG corporate credit spread.",
@@ -2228,7 +2230,7 @@
           <td class="px-2 py-1.5 text-center whitespace-nowrap">${renderIntradaySvg(item)}</td>
           ${INTERVALS.map(h => {
             const v = getPerfObj(item)[h];
-            return `<td class="px-3 py-2 text-right mono font-medium whitespace-nowrap ${getTextColor(v, item.kind)}" style="${getHeatStyle(v, item.kind)}">${fmtPerf(v, item.kind)}</td>`;
+            return `<td class="d-perf-col py-2 text-right mono font-medium whitespace-nowrap ${getTextColor(v, item.kind)}" style="${getHeatStyle(v, item.kind)}">${fmtPerf(v, item.kind)}</td>`;
           }).join("")}
         </tr>
       `;
@@ -2338,13 +2340,14 @@
         { key: "subcat", label: "Category", align: "text-left" },
         { key: "price", label: "Last", align: "text-right" },
         { key: "intraday", label: "Intraday", align: "text-center", nosort: true },
-        ...INTERVALS.map(h => ({ key: h, label: h, align: "text-right" }))
+        ...INTERVALS.map(h => ({ key: h, label: h, align: "text-right", perf: true }))
       ];
 
       document.getElementById("tableHeaderRow").innerHTML = cols.map(c => {
         if (c.nosort) return `<th class="px-2 py-2.5 ${c.align} whitespace-nowrap">${c.label}</th>`;
         const arrow = state.sortCol === c.key ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
-        return `<th data-sort="${c.key}" class="sortable px-3 py-2.5 ${c.align} whitespace-nowrap">${c.label}${arrow}</th>`;
+        const padCls = c.perf ? "d-perf-col" : "px-3";
+        return `<th data-sort="${c.key}" class="sortable ${padCls} py-2.5 ${c.align} whitespace-nowrap">${c.label}${arrow}</th>`;
       }).join("");
 
       const { grouped, rows } = getRowsForActiveTab();
@@ -5112,6 +5115,7 @@
       };
       const calc = (refRow) => {
         if (!refRow) return null;
+        if (kind === "yield_bps") return Number(((lastC - refRow[1]) * 100).toFixed(1));
         if (kind === "level_pts") return Number((lastC - refRow[1]).toFixed(2));
         if (!refRow[2]) return null;
         return Number(((lastA / refRow[2] - 1) * 100).toFixed(2));
@@ -5119,7 +5123,7 @@
       const yr = lastD.slice(0, 4);
       const ym = lastD.slice(0, 7);
       const perf = {
-        "1D": kind === "level_pts" ? Number((lastC - prevC).toFixed(2)) : (prevA ? Number(((lastA / prevA - 1) * 100).toFixed(2)) : null),
+        "1D": kind === "yield_bps" ? Number(((lastC - prevC) * 100).toFixed(1)) : (kind === "level_pts" ? Number((lastC - prevC).toFixed(2)) : (prevA ? Number(((lastA / prevA - 1) * 100).toFixed(2)) : null)),
         "WTD": calc(strictlyBefore(isoMondayOfWeek(lastD))),
         "1W":  calc(onOrBefore(isoMinusDays(lastD, 7))),
         "MTD": calc(strictlyBefore(ym + "-01")),
@@ -5132,7 +5136,7 @@
       const closes = rows.map(r => r[1]);
       const win52 = closes.slice(-252);
       return {
-        price: Number(lastC.toFixed(4)),
+        price: Number(lastC.toFixed(kind === "yield_bps" ? 3 : 4)),
         lastDate: lastD,
         perf,
         spark: closes.slice(-260),
@@ -5311,11 +5315,12 @@
       const baseItems = JSON.parse(JSON.stringify(LIVE_SNAPSHOT.data.items));
       const rebuiltItems = baseItems.map(it => {
         const sym = it.symbol;
-        if (ustColForSym[sym]) {
+        const hasYahooYield = LIVE_YIELD_MAP[sym] && mCache.yahoo && Array.isArray(mCache.yahoo[sym]) && mCache.yahoo[sym].some(r => r[0] <= effDate);
+        if (ustColForSym[sym] && !hasYahooYield) {
           const obs = getUstObs(ustColForSym[sym]);
           const res = calcPerfBpObs(obs, 100);
           if (res) {
-            it.price = Number(res.lastVal.toFixed(2));
+            it.price = Number(res.lastVal.toFixed(3));
             it.lastDate = res.lastDate;
             it.perf = res.perf;
             it.spark = res.vals.slice(-260);
@@ -6115,7 +6120,80 @@
           window.scrollTo({ top: 0, behavior: "smooth" });
         });
       }
+      let _unlockMobileScrollAxis = null;
+      (function setupMobileTableAxisLock() {
+        const wrap = document.getElementById("mobileTableWrap");
+        if (!wrap) return;
+        let axis = null;
+        let startX = 0;
+        let startY = 0;
+        let lockLeft = 0;
+        let lockTop = 0;
+        let touchActive = false;
+        let unlockTimer = null;
+
+        const scheduleUnlock = (delayMs) => {
+          clearTimeout(unlockTimer);
+          unlockTimer = setTimeout(() => { axis = null; }, delayMs);
+        };
+        _unlockMobileScrollAxis = () => {
+          clearTimeout(unlockTimer);
+          axis = null;
+          touchActive = false;
+        };
+
+        wrap.addEventListener("touchstart", (e) => {
+          if (!e.touches || e.touches.length !== 1) return;
+          clearTimeout(unlockTimer);
+          const t = e.touches[0];
+          startX = t.clientX;
+          startY = t.clientY;
+          lockLeft = wrap.scrollLeft;
+          lockTop = wrap.scrollTop;
+          touchActive = true;
+          const onFirstCol = !!(e.target && e.target.closest && e.target.closest("th:first-child, td:first-child"));
+          axis = onFirstCol ? "y" : null;
+        }, { passive: true });
+
+        wrap.addEventListener("touchmove", (e) => {
+          if (!touchActive || !e.touches || e.touches.length !== 1) return;
+          const t = e.touches[0];
+          const dx = Math.abs(t.clientX - startX);
+          const dy = Math.abs(t.clientY - startY);
+          if (axis === null && Math.max(dx, dy) >= 6) {
+            if (dy >= dx * 1.15) {
+              axis = "y";
+              lockLeft = wrap.scrollLeft;
+            } else {
+              axis = "x";
+              lockTop = wrap.scrollTop;
+            }
+          }
+          if (axis === "y" && Math.abs(wrap.scrollLeft - lockLeft) > 0.5) {
+            wrap.scrollLeft = lockLeft;
+          } else if (axis === "x" && Math.abs(wrap.scrollTop - lockTop) > 0.5) {
+            wrap.scrollTop = lockTop;
+          }
+        }, { passive: true });
+
+        wrap.addEventListener("scroll", () => {
+          if (axis === "y" && Math.abs(wrap.scrollLeft - lockLeft) > 0.5) {
+            wrap.scrollLeft = lockLeft;
+          } else if (axis === "x" && Math.abs(wrap.scrollTop - lockTop) > 0.5) {
+            wrap.scrollTop = lockTop;
+          }
+          if (!touchActive && axis) scheduleUnlock(180);
+        }, { passive: true });
+
+        const endTouch = () => {
+          touchActive = false;
+          if (axis) scheduleUnlock(220);
+        };
+        wrap.addEventListener("touchend", endTouch, { passive: true });
+        wrap.addEventListener("touchcancel", endTouch, { passive: true });
+      })();
       window.scrollMobileHorizonIntoView = () => {
+        if (typeof _unlockMobileScrollAxis === "function") _unlockMobileScrollAxis();
         const wrap = document.getElementById("mobileTableWrap");
         const th = document.querySelector(`#mobileTableHeaderRow th[data-mh="${state.horizon}"]`);
         if (!wrap || !th || wrap.offsetParent === null) return;
