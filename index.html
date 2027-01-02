@@ -134,16 +134,17 @@
     .d-perf-col { width: 80px; min-width: 80px; max-width: 80px; padding-left: 8px; padding-right: 8px; box-sizing: border-box; }
     @media (max-width: 767px) {
       main { padding-bottom: calc(8.6rem + env(safe-area-inset-bottom, 0px)) !important; }
-      #mobileTableWrap { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-      #mobileTableWrap table { table-layout: fixed; width: var(--m-table-w, 672px); min-width: var(--m-table-w, 672px); border-collapse: separate; border-spacing: 0; }
-      #mobileTableWrap thead th { position: sticky; top: 0; z-index: 25; background-color: var(--bg-thead-solid); border-bottom: 1px solid var(--border-main); box-sizing: border-box; }
-      #mobileTableWrap thead th:first-child { position: sticky; left: 0; top: 0; z-index: 40 !important; width: var(--m-left-w, 132px); min-width: var(--m-left-w, 132px); max-width: var(--m-left-w, 132px); background-color: var(--bg-thead-solid) !important; box-shadow: 2px 0 6px -2px rgba(0,0,0,0.16); touch-action: pan-y; }
-      #mobileTableWrap tbody td { position: relative; z-index: 1; box-sizing: border-box; }
-      #mobileTableWrap tbody td:first-child { position: sticky; left: 0; z-index: 15 !important; width: var(--m-left-w, 132px); min-width: var(--m-left-w, 132px); max-width: var(--m-left-w, 132px); background-color: var(--bg-card) !important; box-shadow: 2px 0 6px -2px rgba(0,0,0,0.12); touch-action: pan-y; }
-      #mobileTableWrap thead th:first-child *, #mobileTableWrap tbody td:first-child * { touch-action: pan-y; }
-      #mobileTableWrap .m-perf-col { width: var(--m-perf-w, 60px); min-width: var(--m-perf-w, 60px); max-width: var(--m-perf-w, 60px); padding-left: 4px; padding-right: 4px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
-      #mobileTableWrap tbody tr.theme-thead td { background-color: var(--bg-thead-solid); }
-      #mobileTableWrap tbody tr.theme-thead td:first-child { z-index: 16 !important; background-color: var(--bg-thead-solid) !important; }
+      #mobileTableShell { position: relative; }
+      #mobileTableShell .m-left-col { width: var(--m-left-w, 132px); min-width: var(--m-left-w, 132px); max-width: var(--m-left-w, 132px); box-sizing: border-box; }
+      #mobileTableShell .m-right-track { width: var(--m-right-w, 432px); min-width: var(--m-right-w, 432px); box-sizing: border-box; }
+      #mobileTableShell .m-perf-col { width: var(--m-perf-w, 54px); min-width: var(--m-perf-w, 54px); max-width: var(--m-perf-w, 54px); padding-left: 4px; padding-right: 4px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; flex: none; }
+      #mobileTableHeaderBar { background-color: var(--bg-thead-solid); }
+      #mobileLeftHeader { background-color: var(--bg-thead-solid); box-shadow: 2px 0 6px -2px rgba(0,0,0,0.16); position: relative; z-index: 20; touch-action: pan-y; }
+      #mobileTableWrap { -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+      #mobileLeftList { background-color: var(--bg-card); box-shadow: 2px 0 6px -2px rgba(0,0,0,0.12); touch-action: pan-y; }
+      #mobileRightScroll { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
+      #mobileTableShell .m-data-row { height: 50px; min-height: 50px; max-height: 50px; box-sizing: border-box; }
+      #mobileTableShell .m-cat-row { height: 28px; min-height: 28px; max-height: 28px; box-sizing: border-box; background-color: var(--bg-thead-solid); }
     }
     .theme-refresh-btn { color: #000000; background-color: rgba(15, 23, 42, 0.06); border-color: rgba(15, 23, 42, 0.28); }
     .theme-refresh-btn:hover { background-color: rgba(15, 23, 42, 0.12); }
@@ -506,13 +507,22 @@
         </div>
         <div id="globalBucketPills" class="hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
       </div>
-      <div id="mobileTableWrap" class="md:hidden overflow-auto scrollbar-thin" style="max-height: calc(100dvh - 360px - env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; -webkit-overflow-scrolling: touch;">
-        <table class="text-left border-collapse">
-          <thead>
-            <tr id="mobileTableHeaderRow" class="border-b theme-thead text-[10px] font-semibold uppercase tracking-wider theme-text-muted"></tr>
-          </thead>
-          <tbody id="mobileCardList" class="divide-y theme-border text-xs"></tbody>
-        </table>
+      <div id="mobileTableShell" class="md:hidden">
+        <div id="mobileTableHeaderBar" class="flex border-b theme-border theme-thead text-[10px] font-semibold uppercase tracking-wider theme-text-muted">
+          <div id="mobileLeftHeader" class="m-left-col px-2 py-2 text-left border-r theme-border shrink-0 truncate"></div>
+          <div id="mobileRightHeaderWrap" class="flex-1 min-w-0 overflow-x-auto no-scrollbar">
+            <div id="mobileTableHeaderRow" class="flex m-right-track"></div>
+          </div>
+        </div>
+        <div id="mobileTableWrap" class="overflow-y-auto overflow-x-hidden no-scrollbar" style="max-height: calc(100dvh - 360px - env(safe-area-inset-bottom, 0px)); overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;">
+          <div id="mobileEmptyRow" class="hidden px-4 py-8 text-center text-xs theme-text-muted">No instruments match your current filter.</div>
+          <div id="mobileSplitBody" class="flex items-start">
+            <div id="mobileLeftList" class="m-left-col shrink-0 relative z-10 text-xs"></div>
+            <div id="mobileRightScroll" class="flex-1 min-w-0 overflow-x-auto overflow-y-hidden no-scrollbar" style="overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;">
+              <div id="mobileRightList" class="m-right-track text-xs"></div>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="hidden md:block overflow-auto max-h-[72vh] scrollbar-thin">
         <table class="w-full text-left border-collapse">
@@ -2257,19 +2267,20 @@
     }
 
     function syncMobileTableColWidths() {
+      const shell = document.getElementById("mobileTableShell");
       const wrap = document.getElementById("mobileTableWrap");
       const leftW = getMobileLeftColWidth();
-      let wrapW = wrap ? wrap.clientWidth : 0;
+      let wrapW = shell ? shell.clientWidth : (wrap ? wrap.clientWidth : 0);
       if (!wrapW || wrapW < 200) {
         const mainEl = document.querySelector("main");
         wrapW = mainEl && mainEl.clientWidth > 200 ? (mainEl.clientWidth - 2) : Math.max(320, window.innerWidth - 22);
       }
       const colW = Math.max(54, Number(((wrapW - leftW) / 4).toFixed(2)));
-      const totalW = Number((leftW + INTERVALS.length * colW).toFixed(2));
-      if (wrap) {
-        wrap.style.setProperty("--m-left-w", leftW + "px");
-        wrap.style.setProperty("--m-perf-w", colW + "px");
-        wrap.style.setProperty("--m-table-w", totalW + "px");
+      const rightW = Number((INTERVALS.length * colW).toFixed(2));
+      if (shell) {
+        shell.style.setProperty("--m-left-w", leftW + "px");
+        shell.style.setProperty("--m-perf-w", colW + "px");
+        shell.style.setProperty("--m-right-w", rightW + "px");
         requestAnimationFrame(syncMobileTableLayoutHeight);
       }
       return colW;
@@ -2355,28 +2366,41 @@
       document.getElementById("rowCountLabel").textContent = finalRows.length;
 
       const tbody = document.getElementById("tableBody");
+      const mEmpty = document.getElementById("mobileEmptyRow");
+      const mSplit = document.getElementById("mobileSplitBody");
+      const mLeftList = document.getElementById("mobileLeftList");
+      const mRightList = document.getElementById("mobileRightList");
+
       if (finalRows.length === 0) {
         tbody.innerHTML = `<tr><td colspan="${cols.length}" class="px-4 py-8 text-center theme-text-muted">No instruments match your current filter.</td></tr>`;
-        const mListEmpty = document.getElementById("mobileCardList");
-        if (mListEmpty) mListEmpty.innerHTML = `<tr><td colspan="${INTERVALS.length + 1}" class="px-4 py-8 text-center text-xs theme-text-muted">No instruments match your current filter.</td></tr>`;
+        if (mEmpty) mEmpty.classList.remove("hidden");
+        if (mSplit) mSplit.classList.add("hidden");
+        if (mLeftList) mLeftList.innerHTML = "";
+        if (mRightList) mRightList.innerHTML = "";
         return;
       }
+      if (mEmpty) mEmpty.classList.add("hidden");
+      if (mSplit) mSplit.classList.remove("hidden");
 
       const hCur = state.horizon || "LIVE";
       const isGlobal = state.activeTab === "global_assets";
       const isEdit = isGlobal && state.globalEditMode;
       const leftW = getMobileLeftColWidth();
-      const colW = syncMobileTableColWidths();
+      syncMobileTableColWidths();
+
+      const mLeftHdr = document.getElementById("mobileLeftHeader");
+      if (mLeftHdr) {
+        mLeftHdr.textContent = `${isGlobal ? (isEdit ? "Reorder / Remove" : "Asset") : "Ticker"} · ${hCur}`;
+      }
       const mHdr = document.getElementById("mobileTableHeaderRow");
       if (mHdr) {
-        mHdr.innerHTML = `<th class="px-2 py-2 text-left border-r theme-border" style="width:${leftW}px;min-width:${leftW}px;max-width:${leftW}px;">${isGlobal ? (isEdit ? "Reorder / Remove" : "Asset") : "Ticker"} · ${hCur}</th>` +
-          INTERVALS.map(h => {
-            const isAct = h === hCur;
-            return `<th data-mh="${h}" class="m-perf-col py-2 text-right whitespace-nowrap ${isAct ? "c-info" : ""}">${h}</th>`;
-          }).join("");
+        mHdr.innerHTML = INTERVALS.map(h => {
+          const isAct = h === hCur;
+          return `<div data-mh="${h}" class="m-perf-col py-2 text-right whitespace-nowrap ${isAct ? "c-info" : ""}">${h}</div>`;
+        }).join("");
       }
-      const renderMobileRowHtml = (item) => {
-        const p = getPerfObj(item);
+
+      const renderMobileLeftRowHtml = (item) => {
         let leftCellInner = "";
         if (isGlobal && isEdit) {
           const bObj = (PILLAR_BUCKETS.global_assets || []).find(b => b.bucket === item._bucket);
@@ -2384,7 +2408,7 @@
           const vIdx = visSyms.indexOf(item.symbol);
           const atTop = vIdx <= 0;
           const atBot = vIdx < 0 || vIdx >= visSyms.length - 1;
-          leftCellInner = `<div class="flex items-center justify-between gap-1">
+          leftCellInner = `<div class="flex items-center justify-between gap-1 w-full">
               <div class="min-w-0 flex-1 leading-tight">
                 <div class="text-[11px] font-bold theme-text truncate">${escapeHtml(getShortName(item))}</div>
                 <div class="text-[9.5px] font-medium theme-text-muted mono truncate mt-0.5">${escapeHtml(item.symbol)} · ${fmtPrice(item)}</div>
@@ -2396,7 +2420,7 @@
               </div>
             </div>`;
         } else if (isGlobal) {
-          leftCellInner = `<div class="flex items-center justify-between gap-1">
+          leftCellInner = `<div class="flex items-center justify-between gap-1 w-full">
               <div class="min-w-0 flex-1 leading-tight">
                 <div class="text-[11px] font-bold theme-text truncate">${escapeHtml(getShortName(item))}</div>
                 <div class="text-[9.5px] font-medium theme-text-muted mono truncate mt-0.5">${escapeHtml(item.symbol)}</div>
@@ -2407,7 +2431,7 @@
               </div>
             </div>`;
         } else {
-          leftCellInner = `<div class="flex items-center justify-between gap-1">
+          leftCellInner = `<div class="flex items-center justify-between gap-1 w-full">
               <div class="min-w-0 leading-tight">
                 <div class="text-[11.5px] font-bold theme-text mono truncate">${escapeHtml(item.symbol)}</div>
                 <div class="text-[10px] font-medium theme-text-muted mono truncate mt-0.5">${fmtPrice(item)}</div>
@@ -2415,25 +2439,25 @@
               <div class="shrink-0 w-[56px] overflow-hidden flex justify-end">${renderIntradaySvg(item)}</div>
             </div>`;
         }
-        return `
-          <tr data-open-sym="${escapeHtml(item.symbol)}" class="theme-row active:bg-sky-500/10 cursor-pointer transition">
-            <td class="px-2 py-2 border-r border-b theme-border" style="width:${leftW}px;min-width:${leftW}px;max-width:${leftW}px;">
-              ${leftCellInner}
-            </td>
-            ${INTERVALS.map(h => {
-              const v = p[h];
-              const isAct = h === hCur;
-              const actCls = isAct ? "font-bold underline decoration-sky-500/70 underline-offset-2" : "font-medium";
-              return `<td class="m-perf-col py-2 text-right mono text-[10.5px] whitespace-nowrap border-b theme-border ${actCls} ${getTextColor(v, item.kind)}" style="${getHeatStyle(v, item.kind)}">${fmtPerf(v, item.kind)}</td>`;
-            }).join("")}
-          </tr>
-        `;
+        return `<div data-open-sym="${escapeHtml(item.symbol)}" class="m-data-row flex items-center px-2 border-r border-b theme-border theme-row active:bg-sky-500/10 cursor-pointer transition overflow-hidden">${leftCellInner}</div>`;
       };
 
-      const mList = document.getElementById("mobileCardList");
+      const renderMobileRightRowHtml = (item) => {
+        const p = getPerfObj(item);
+        return `<div data-open-sym="${escapeHtml(item.symbol)}" class="m-data-row flex items-stretch border-b theme-border theme-row active:bg-sky-500/10 cursor-pointer transition">${
+          INTERVALS.map(h => {
+            const v = p[h];
+            const isAct = h === hCur;
+            const actCls = isAct ? "font-bold underline decoration-sky-500/70 underline-offset-2" : "font-medium";
+            return `<div class="m-perf-col flex items-center justify-end mono text-[10.5px] whitespace-nowrap ${actCls} ${getTextColor(v, item.kind)}" style="${getHeatStyle(v, item.kind)}">${fmtPerf(v, item.kind)}</div>`;
+          }).join("")
+        }</div>`;
+      };
+
       if (grouped) {
         let html = "";
-        let mHtml = "";
+        let mLeftHtml = "";
+        let mRightHtml = "";
         let lastBucket = null;
         const globalBuckets = PILLAR_BUCKETS.global_assets || [];
         finalRows.forEach(item => {
@@ -2463,24 +2487,24 @@
                 </td>
               </tr>
             `;
-            mHtml += `
-              <tr class="theme-thead border-y theme-border">
-                <td class="px-2 py-1.5 text-[10.5px] font-bold uppercase tracking-wider c-info sticky-col border-b theme-border" style="width:${leftW}px;min-width:${leftW}px;max-width:${leftW}px;overflow:visible;">
-                  <div style="width:${leftW - 16}px;overflow:visible;white-space:nowrap;">${escapeHtml(lastBucket)}${mBMoveHtml}</div>
-                </td>
-                <td colspan="${INTERVALS.length}" class="theme-thead border-b theme-border"></td>
-              </tr>
-            `;
+            mLeftHtml += `<div class="m-cat-row flex items-center px-2 border-b theme-border relative z-20 overflow-visible"><div class="text-[10.5px] font-bold uppercase tracking-wider c-info whitespace-nowrap">${escapeHtml(lastBucket)}${mBMoveHtml}</div></div>`;
+            mRightHtml += `<div class="m-cat-row w-full border-b theme-border"></div>`;
           }
           html += renderRowHtml(item);
-          mHtml += renderMobileRowHtml(item);
+          mLeftHtml += renderMobileLeftRowHtml(item);
+          mRightHtml += renderMobileRightRowHtml(item);
         });
         tbody.innerHTML = html;
-        if (mList) mList.innerHTML = mHtml;
+        if (mLeftList) mLeftList.innerHTML = mLeftHtml;
+        if (mRightList) mRightList.innerHTML = mRightHtml;
       } else {
         tbody.innerHTML = finalRows.map(renderRowHtml).join("");
-        if (mList) mList.innerHTML = finalRows.map(renderMobileRowHtml).join("");
+        if (mLeftList) mLeftList.innerHTML = finalRows.map(renderMobileLeftRowHtml).join("");
+        if (mRightList) mRightList.innerHTML = finalRows.map(renderMobileRightRowHtml).join("");
       }
+      const rScroll = document.getElementById("mobileRightScroll");
+      const hWrap = document.getElementById("mobileRightHeaderWrap");
+      if (rScroll && hWrap) hWrap.scrollLeft = rScroll.scrollLeft;
     }
 
     function renderModalChart(sym, horizonOverride) {
@@ -5723,14 +5747,18 @@
 
     function rerenderTablePreservingScroll() {
       const mWrap = document.getElementById("mobileTableWrap");
+      const rScroll = document.getElementById("mobileRightScroll");
+      const hWrap = document.getElementById("mobileRightHeaderWrap");
       const dBody = document.getElementById("tableBody");
       const dWrap = dBody ? dBody.closest(".overflow-auto") : null;
       const mTop = mWrap ? mWrap.scrollTop : 0;
-      const mLeft = mWrap ? mWrap.scrollLeft : 0;
+      const mLeft = rScroll ? rScroll.scrollLeft : 0;
       const dTop = dWrap ? dWrap.scrollTop : 0;
       const dLeft = dWrap ? dWrap.scrollLeft : 0;
       renderTable();
-      if (mWrap) { mWrap.scrollTop = mTop; mWrap.scrollLeft = mLeft; }
+      if (mWrap) mWrap.scrollTop = mTop;
+      if (rScroll) rScroll.scrollLeft = mLeft;
+      if (hWrap) hWrap.scrollLeft = mLeft;
       if (dWrap) { dWrap.scrollTop = dTop; dWrap.scrollLeft = dLeft; }
     }
 
@@ -6121,14 +6149,16 @@
         });
       }
       let _unlockMobileScrollAxis = null;
-      (function setupMobileTableAxisLock() {
-        const wrap = document.getElementById("mobileTableWrap");
-        if (!wrap) return;
+      let _setMobileScrollDriver = null;
+      (function setupMobileSplitScrollSync() {
+        const rScroll = document.getElementById("mobileRightScroll");
+        const hWrap = document.getElementById("mobileRightHeaderWrap");
+        if (!rScroll || !hWrap) return;
+        let driver = "right";
         let axis = null;
         let startX = 0;
         let startY = 0;
         let lockLeft = 0;
-        let lockTop = 0;
         let touchActive = false;
         let unlockTimer = null;
 
@@ -6141,65 +6171,78 @@
           axis = null;
           touchActive = false;
         };
+        _setMobileScrollDriver = (d) => { driver = d; };
 
-        wrap.addEventListener("touchstart", (e) => {
+        const markRight = () => { driver = "right"; };
+        const markHeader = () => { driver = "header"; };
+        rScroll.addEventListener("pointerdown", markRight, { passive: true });
+        rScroll.addEventListener("wheel", markRight, { passive: true });
+        hWrap.addEventListener("touchstart", markHeader, { passive: true });
+        hWrap.addEventListener("pointerdown", markHeader, { passive: true });
+        hWrap.addEventListener("wheel", markHeader, { passive: true });
+
+        rScroll.addEventListener("touchstart", (e) => {
+          driver = "right";
           if (!e.touches || e.touches.length !== 1) return;
           clearTimeout(unlockTimer);
           const t = e.touches[0];
           startX = t.clientX;
           startY = t.clientY;
-          lockLeft = wrap.scrollLeft;
-          lockTop = wrap.scrollTop;
+          lockLeft = rScroll.scrollLeft;
           touchActive = true;
-          const onFirstCol = !!(e.target && e.target.closest && e.target.closest("th:first-child, td:first-child"));
-          axis = onFirstCol ? "y" : null;
+          axis = null;
         }, { passive: true });
 
-        wrap.addEventListener("touchmove", (e) => {
+        rScroll.addEventListener("touchmove", (e) => {
           if (!touchActive || !e.touches || e.touches.length !== 1) return;
           const t = e.touches[0];
           const dx = Math.abs(t.clientX - startX);
           const dy = Math.abs(t.clientY - startY);
           if (axis === null && Math.max(dx, dy) >= 6) {
-            if (dy >= dx * 1.15) {
-              axis = "y";
-              lockLeft = wrap.scrollLeft;
-            } else {
-              axis = "x";
-              lockTop = wrap.scrollTop;
-            }
+            axis = dy >= dx * 1.15 ? "y" : "x";
+            if (axis === "y") lockLeft = rScroll.scrollLeft;
           }
-          if (axis === "y" && Math.abs(wrap.scrollLeft - lockLeft) > 0.5) {
-            wrap.scrollLeft = lockLeft;
-          } else if (axis === "x" && Math.abs(wrap.scrollTop - lockTop) > 0.5) {
-            wrap.scrollTop = lockTop;
+          if (axis === "y" && Math.abs(rScroll.scrollLeft - lockLeft) > 0.5) {
+            rScroll.scrollLeft = lockLeft;
           }
-        }, { passive: true });
-
-        wrap.addEventListener("scroll", () => {
-          if (axis === "y" && Math.abs(wrap.scrollLeft - lockLeft) > 0.5) {
-            wrap.scrollLeft = lockLeft;
-          } else if (axis === "x" && Math.abs(wrap.scrollTop - lockTop) > 0.5) {
-            wrap.scrollTop = lockTop;
-          }
-          if (!touchActive && axis) scheduleUnlock(180);
         }, { passive: true });
 
         const endTouch = () => {
           touchActive = false;
           if (axis) scheduleUnlock(220);
         };
-        wrap.addEventListener("touchend", endTouch, { passive: true });
-        wrap.addEventListener("touchcancel", endTouch, { passive: true });
+        rScroll.addEventListener("touchend", endTouch, { passive: true });
+        rScroll.addEventListener("touchcancel", endTouch, { passive: true });
+
+        rScroll.addEventListener("scroll", () => {
+          if (axis === "y" && Math.abs(rScroll.scrollLeft - lockLeft) > 0.5) {
+            rScroll.scrollLeft = lockLeft;
+          }
+          if (!touchActive && axis) scheduleUnlock(180);
+          if (driver === "header") return;
+          if (Math.abs(hWrap.scrollLeft - rScroll.scrollLeft) > 0.5) {
+            hWrap.scrollLeft = rScroll.scrollLeft;
+          }
+        }, { passive: true });
+
+        hWrap.addEventListener("scroll", () => {
+          if (driver !== "header") return;
+          if (Math.abs(rScroll.scrollLeft - hWrap.scrollLeft) > 0.5) {
+            rScroll.scrollLeft = hWrap.scrollLeft;
+          }
+        }, { passive: true });
       })();
       window.scrollMobileHorizonIntoView = () => {
         if (typeof _unlockMobileScrollAxis === "function") _unlockMobileScrollAxis();
-        const wrap = document.getElementById("mobileTableWrap");
-        const th = document.querySelector(`#mobileTableHeaderRow th[data-mh="${state.horizon}"]`);
-        if (!wrap || !th || wrap.offsetParent === null) return;
-        const leftColW = getMobileLeftColWidth();
-        const targetScroll = Math.max(0, th.offsetLeft - leftColW - 12);
-        wrap.scrollTo({ left: targetScroll, behavior: "smooth" });
+        if (typeof _setMobileScrollDriver === "function") _setMobileScrollDriver("right");
+        const shell = document.getElementById("mobileTableShell");
+        const rScroll = document.getElementById("mobileRightScroll");
+        if (!rScroll || rScroll.offsetParent === null) return;
+        const idx = INTERVALS.indexOf(state.horizon);
+        if (idx < 0) return;
+        const colW = (shell && parseFloat(shell.style.getPropertyValue("--m-perf-w"))) || 54;
+        const targetScroll = idx === 0 ? 0 : Math.max(0, Math.round(idx * colW - 8));
+        rScroll.scrollTo({ left: targetScroll, behavior: "smooth" });
       };
       const tb = document.getElementById("tabBar");
       if (tb) tb.addEventListener("click", () => setTimeout(syncMobileTabs, 0));
